@@ -2,8 +2,24 @@
 name = "sync"
 version = "0.1.0"
 requires-python = ">=3.15"
-dependencies = []
+dependencies = [
+    "cmuj-sources",
+    "gcal-sink",
+    "pdfplumber>=0.11.0",
+    "pyyaml>=6.0.0",
+    "schedule-types",
+    "uafm-timetable",
+]
 
 [build-system]
 requires = ["uv_build>=0.9.0"]
 build-backend = "uv_build"
+
+[project.scripts]
+run = "sync.cli:main"
+
+[tool.uv.sources]
+cmuj-sources = { workspace = true }
+gcal-sink = { workspace = true }
+schedule-types = { workspace = true }
+uafm-timetable = { workspace = true }

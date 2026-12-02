@@ -834,6 +834,24 @@ wheels = [
 name = "sync"
 version = "0.1.0"
 source = { editable = "apps/sync" }
+dependencies = [
+    { name = "cmuj-sources" },
+    { name = "gcal-sink" },
+    { name = "pdfplumber" },
+    { name = "pyyaml" },
+    { name = "schedule-types" },
+    { name = "uafm-timetable" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cmuj-sources", editable = "libs/cmuj-sources" },
+    { name = "gcal-sink", editable = "libs/gcal-sink" },
+    { name = "pdfplumber", specifier = ">=0.11.0" },
+    { name = "pyyaml", specifier = ">=6.0.0" },
+    { name = "schedule-types", editable = "libs/schedule-types" },
+    { name = "uafm-timetable", editable = "libs/uafm-timetable" },
+]
 
 [[package]]
 name = "terminarz"
