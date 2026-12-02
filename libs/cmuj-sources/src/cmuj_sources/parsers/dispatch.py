@@ -11,7 +11,7 @@ from ..catalog import CatalogEntry
 from ..weeks import TeachingWeeks
 from .chirurgia import parse_chirurgia_tables
 from .interna import parse_interna_tables
-from .matrix import parse_matrix_tables
+from .matrix import extract_matrix_events
 from .neurology import parse_neurology_workbook
 from .okulistyka import parse_okulistyka_document, parse_okulistyka_seminaria
 
@@ -36,20 +36,6 @@ def suppress_placeholders(
     return kept
 
 
-def _pdf_tables(path: str) -> list[list[list[str | None]]]:
-    import pdfplumber
-
-    merged: list[list[list[str | None]]] = []
-    with pdfplumber.open(path) as pdf:
-        for page in pdf.pages:
-            page_tables = page.extract_tables() or []
-            flattened: list[list[str | None]] = []
-            for table in page_tables:
-                flattened.extend(table)
-            merged.append(flattened)
-    return merged
-
-
 def parse_source_file(
     path: str,
     entry: CatalogEntry,
@@ -65,27 +51,29 @@ def parse_source_file(
 ) -> list[Event]:
     ensure_aware(now)
     if entry.kind == "rotation-matrix":
-        if tables is None:
-            matrix_tables = _pdf_tables(path)
-        else:
-            matrix_tables = cast(Sequence[Sequence[Sequence[str | None]]], tables)
-        events = parse_matrix_tables(
-            matrix_tables, entry, weeks, file_legend=file_legend
-        )
+        _ = tables
+        _ = file_legend
+        events = extract_matrix_events(path, entry, weeks, student_group)
     elif entry.kind == "neurology-rozpis":
         events = parse_neurology_workbook(path, entry, student_group)
     elif entry.kind == "interna":
         if tables is None:
-            raise ValueError("Interna parsing requires decoded tables")
-        records = cast(list[dict[str, Any]], tables)
+            from .interna import parse_interna_pdf
+
+            records = parse_interna_pdf(path, entry, weeks)
+        else:
+            records = cast(list[dict[str, Any]], tables)
         events = parse_interna_tables(records, entry, student_group, subgroup)
     elif entry.kind == "chirurgia":
         if tables is None:
-            raise ValueError("Chirurgia parsing requires decoded rows")
-        records = cast(list[dict[str, Any]], tables)
+            from .chirurgia import parse_chirurgia_pdf
+
+            records = parse_chirurgia_pdf(path, entry)
+        else:
+            records = cast(list[dict[str, Any]], tables)
         events = parse_chirurgia_tables(records, entry, student_group)
     elif entry.kind == "okulistyka":
-        events = parse_okulistyka_document(path, entry, student_group)
+        events = parse_okulistyka_document(path, entry, student_group, subgroup)
     elif entry.kind == "okulistyka-seminaria":
         events = parse_okulistyka_seminaria(path, entry, student_group)
     else:

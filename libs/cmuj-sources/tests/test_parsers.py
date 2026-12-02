@@ -4,20 +4,38 @@ import pytest
 from cmuj_sources import (
     covers,
     dean_number,
+    extract_matrix_events,
+    is_skip_text,
     load_weeks,
+    parse_chirurgia_pdf,
     parse_chirurgia_tables,
+    parse_interna_pdf,
     parse_interna_tables,
-    parse_matrix_tables,
     parse_neurology_workbook,
     parse_okulistyka_document,
     parse_okulistyka_seminaria,
+    parse_session_band,
     parse_source_file,
     parse_subgroup,
+    parse_week_header,
+    repair_vertical_text,
     suppress_placeholders,
+    weekday_number,
 )
 from cmuj_sources.catalog import CatalogEntry
+from cmuj_sources.parsers.interna import roman_to_int
 from docx import Document
 from openpyxl import Workbook
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet
+from reportlab.platypus import (
+    Paragraph,
+    SimpleDocTemplate,
+    Spacer,
+    Table,
+    TableStyle,
+)
 from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
@@ -44,55 +62,109 @@ def _entry(
     )
 
 
-def test_matrix_text_and_color_cells_with_legend():
-    entry = _entry(kind="rotation-matrix", subject_codes={"NEU": "Neurologia Full"})
-    tables = [
-        [
-            ["Group", "1", "2"],
-            ["8B", "NEU", ""],
-            ["8B", "", "sesja"],
-        ]
+def test_matrix_helpers():
+    assert repair_vertical_text("enlowod") == "dowolne"
+    assert repair_vertical_text("aicęjaZ") == "Zajęcia"
+    assert is_skip_text("SESJA ZIMOWA")
+    assert is_skip_text("Fakultety / Zajęcia dowolne")
+    assert not is_skip_text("Neurologia")
+    assert parse_week_header("12") == 12
+    assert parse_week_header("16-17") is None
+    assert parse_week_header("") is None
+    assert parse_session_band("tydzień 1-7") == (1, 7)
+    assert parse_session_band("nothing") is None
+    assert weekday_number("Śr") == 2
+    assert weekday_number("Pt") == 4
+    assert weekday_number("Xx") is None
+    assert roman_to_int("IX") == 9
+    assert roman_to_int("XVIII") == 18
+
+
+def _matrix_pdf(path):
+    doc = SimpleDocTemplate(str(path), pagesize=landscape(A4))
+    grid = [
+        ["Grupa \\ Tydzień", "1", "2", "3"],
+        ["8", "", "", ""],
+        ["9", "", "", ""],
     ]
-    events = parse_matrix_tables(
-        tables,
-        entry,
-        WEEKS,
-        file_legend={"NEU": "Neurologia File"},
-        fills={(0, 1, 1): "NEU"},
+    grid_style = TableStyle(
+        [
+            ("GRID", (0, 0), (-1, -1), 1, colors.black),
+            ("BACKGROUND", (1, 1), (1, 1), colors.green),
+            ("BACKGROUND", (2, 1), (2, 1), colors.red),
+            ("BACKGROUND", (1, 2), (2, 2), colors.blue),
+        ]
     )
-    assert events, "color fill must resolve through the legend"
-    subjects = {event.subject for event in events}
-    assert subjects == {"Neurologia Full"}
-    assert all(event.kind == "block" for event in events)
-
-
-def test_matrix_session_and_lecture_kinds():
-    entry = _entry(kind="rotation-matrix", groups=())
-    tables = [
+    legend = [["", "Chirurgia"], ["", "Ginekologia"], ["EBM", "Ebm Subject"]]
+    legend_style = TableStyle(
         [
-            ["Group", "1", "1"],
-            ["8B", "S: Chirurgia", "W: Anatomia"],
+            ("GRID", (0, 0), (-1, -1), 1, colors.black),
+            ("BACKGROUND", (0, 0), (0, 0), colors.green),
+            ("BACKGROUND", (0, 1), (0, 1), colors.red),
         ]
-    ]
-    events = parse_matrix_tables(tables, entry, WEEKS, file_legend={})
-    kinds = {(event.subject, event.kind) for event in events}
-    assert ("Chirurgia", "session") in kinds
-    assert ("Anatomia", "lecture") in kinds
+    )
+    sessions = [["Gr.", "Wt", "Sr"], ["8", "", "EBM"]]
+    sessions_style = TableStyle([("GRID", (0, 0), (-1, -1), 1, colors.black)])
+    lectures = [["Tydzień dydakt.", "1"], ["Pn", "Neu"]]
+    lectures_style = TableStyle([("GRID", (0, 0), (-1, -1), 1, colors.black)])
+    doc.build(
+        [
+            Table(grid, style=grid_style),
+            Spacer(1, 24),
+            Table(legend, style=legend_style),
+            Spacer(1, 24),
+            Paragraph("tydzień 1-7", style=getSampleStyleSheet()["Normal"]),
+            Table(sessions, style=sessions_style),
+            Spacer(1, 24),
+            Table(lectures, style=lectures_style),
+        ]
+    )
 
 
-def test_neurology_workbook_group_filtering(tmp_path):
+def test_matrix_synthetic_pdf(tmp_path):
+    path = tmp_path / "matrix.pdf"
+    _matrix_pdf(path)
+    entry = _entry(kind="rotation-matrix", groups=())
+    events = extract_matrix_events(str(path), entry, WEEKS, "8")
+    by_kind_subject = {(e.kind, e.subject) for e in events}
+    assert ("block", "Chirurgia") in by_kind_subject
+    assert ("block", "Ginekologia") in by_kind_subject
+    assert all(e.group in ("8",) or e.kind == "lecture" for e in events)
+    blocks = [e for e in events if e.kind == "block"]
+    assert {e.start.date().isoformat() for e in blocks} == {
+        d.isoformat() for d in WEEKS.dates_for("five_day", 1)
+    } | {d.isoformat() for d in WEEKS.dates_for("five_day", 2)}
+    sessions = [e for e in events if e.kind == "session"]
+    assert sessions and all(e.subject == "Ebm Subject" for e in sessions)
+    assert all(e.start.weekday() == 2 for e in sessions)
+    lectures = [e for e in events if e.kind == "lecture"]
+    assert lectures and all(e.subject == "Neu" for e in lectures)
+    assert all(e.start.weekday() == 0 for e in lectures)
+
+
+def _neuro_book(path):
     book = Workbook()
     sheet = book.active
     assert sheet is not None
-    sheet.append(["Date", "Time", "Kind", "Topic", "8A", "8B"])
-    sheet.append(["2026-12-02", "08:30-10:00", "exercise", "Reflexes", "", "Dr X"])
-    sheet.append(["2026-12-02", "10:15-11:45", "seminar", "Stroke", "Dr Y", ""])
-    path = tmp_path / "neuro.xlsx"
+    sheet["A3"] = "2026"
+    sheet["D3"] = "Miejsce"
+    for col, code in enumerate(["8A", "8B"], start=5):
+        sheet.cell(row=3, column=col, value=code)
+    sheet.append([])
+    sheet.append(["02.10 (pt)", "8.30-10.00", "Seminarium", "NSSU1", "", "Dr X"])
+    sheet.append(["", "10.15-11.45", "Ćwiczenia", "B3", "Dr Y", ""])
     book.save(path)
+
+
+def test_neurology_real_shape(tmp_path):
+    path = tmp_path / "neuro.xlsx"
+    _neuro_book(path)
     entry = _entry(kind="neurology-rozpis")
     events = parse_neurology_workbook(str(path), entry, "8B")
     assert len(events) == 1
-    assert events[0].title.endswith("Reflexes")
+    assert events[0].location == "NSSU1"
+    assert events[0].kind == "seminar"
+    assert events[0].start == datetime(2026, 10, 2, 8, 30, tzinfo=WARSAW)
     assert events[0].group == "8B"
     assert parse_neurology_workbook(str(path), entry, "9Z") == []
 
@@ -101,11 +173,13 @@ def test_neurology_bad_date_raises(tmp_path):
     book = Workbook()
     sheet = book.active
     assert sheet is not None
-    sheet.append(["Date", "Time", "Kind", "Topic", "8B"])
-    sheet.append(["not-a-date", "08:30-10:00", "exercise", "T", "Dr X"])
+    sheet["D3"] = "Miejsce"
+    sheet.cell(row=3, column=5, value="8B")
+    sheet.append([])
+    sheet.append(["not-a-date", "08:30-10:00", "Seminarium", "NSSU1", "Dr X"])
     path = tmp_path / "bad.xlsx"
     book.save(path)
-    with pytest.raises(ValueError, match="Bad date"):
+    with pytest.raises(ValueError, match="Bad neurology date"):
         parse_neurology_workbook(str(path), _entry(), "8B")
 
 
@@ -161,6 +235,71 @@ def test_interna_subgroup_collapse():
         parse_interna_tables(blocks, entry, "8", "oops")
 
 
+def _interna_pdf(path):
+    doc = SimpleDocTemplate(str(path), pagesize=landscape(A4))
+    grid = [
+        ["SEMESTR ZIMOWY", "", "", "", ""],
+        ["Gr. sem.", "Gr. ćwicz.", "Podgrupa", "I", ""],
+        ["", "", "", "02-07.10", ""],
+        ["", "", "", "1-2", "3-4"],
+        ["8", "8.2", "8.2.1", "1. KChSN", ""],
+        ["", "", "8.2.2", "", "Pulm-SU"],
+    ]
+    style = TableStyle([("GRID", (0, 0), (-1, -1), 1, colors.black)])
+    doc.build([Table(grid, style=style)])
+
+
+def test_interna_pdf_real_shape(tmp_path):
+    path = tmp_path / "interna.pdf"
+    _interna_pdf(path)
+    entry = _entry(
+        kind="interna",
+        subject="Choroby wewnętrzne",
+        subject_codes={"KChSN": "Klinika Chorób Serca i Naczyń"},
+    )
+    blocks = parse_interna_pdf(str(path), entry, WEEKS)
+    assert len(blocks) == 2
+    assert blocks[0]["unit_code"] == "KChSN"
+    assert blocks[0]["exercise_group"] == "2"
+    assert blocks[0]["dates"] == list(WEEKS.dates_for("four_day", 1)[:2])
+    assert blocks[1]["dates"] == list(WEEKS.dates_for("four_day", 1)[2:4])
+    events = parse_interna_tables(blocks, entry, "8", "8.2.1")
+    assert len(events) == 2
+    assert "Klinika Chorób Serca i Naczyń" in events[0].title
+
+
+def _chirurgia_pdf(path):
+    doc = SimpleDocTemplate(str(path), pagesize=landscape(A4))
+    grid = [
+        ["Blok jesienny", "", "", ""],
+        ["Tygodnie dydaktyczne", "1", "", ""],
+        ["Miesiąc", "X", "X", "X"],
+        ["Dzień tygodnia", "Pt", "Pn", "Wt"],
+        ["Data", "2", "5", "6"],
+        ["IV rok", "", "", ""],
+        ["Chirurgia (II Katedra Chirurgii)", "8", "8", "9"],
+        ["Dni pracy własnej", "8", "", ""],
+    ]
+    style = TableStyle([("GRID", (0, 0), (-1, -1), 1, colors.black)])
+    doc.build([Table(grid, style=style)])
+
+
+def test_chirurgia_pdf_real_shape(tmp_path):
+    path = tmp_path / "chirurgia.pdf"
+    _chirurgia_pdf(path)
+    entry = _entry(kind="chirurgia", subject="Chirurgia")
+    rows = parse_chirurgia_pdf(str(path), entry)
+    assert len(rows) == 3
+    assert rows[0] == {
+        "subject": "Chirurgia (II Katedra Chirurgii)",
+        "date": "2026-10-02",
+        "groups": ["8"],
+    }
+    events = parse_chirurgia_tables(rows, entry, "8B")
+    assert len(events) == 2
+    assert events[0].group == "8"
+
+
 def test_chirurgia_bare_dean_coverage():
     entry = _entry(kind="chirurgia", subject="Chirurgia")
     rows = [
@@ -173,37 +312,56 @@ def test_chirurgia_bare_dean_coverage():
     assert events[0].group == "8"
 
 
-def test_okulistyka_rotations_and_seminaria(tmp_path):
-    entry = _entry(kind="okulistyka", subject="Okulistyka", groups=("8",))
+def _oku_doc(path):
     doc = Document()
-    doc.add_paragraph("Group 8")
-    table = doc.add_table(rows=2, cols=3)
-    table.rows[0].cells[0].text = "Day"
-    table.rows[0].cells[1].text = "Station 1"
-    table.rows[0].cells[2].text = "Station 2"
-    table.rows[1].cells[0].text = "2026-12-02"
-    table.rows[1].cells[1].text = "Slit lamp"
-    table.rows[1].cells[2].text = ""
-    path = tmp_path / "oku.docx"
+    doc.add_paragraph("Grupa 8")
+    table = doc.add_table(rows=3, cols=3)
+    table.rows[0].cells[0].text = ""
+    table.rows[0].cells[1].text = "02.10\npt"
+    table.rows[0].cells[2].text = "05.10\npon"
+    table.rows[1].cells[0].text = "Ambulatorium Ogólne"
+    table.rows[1].cells[1].text = "2\nDr Abacka"
+    table.rows[1].cells[2].text = "1\nDr Beck"
+    table.rows[2].cells[0].text = "Zajęcia z opiekunem"
+    table.rows[2].cells[1].text = "ZAJĘCIA WPROWADZAJĄCE"
+    table.rows[2].cells[2].text = "SEMINARIA (2)"
     doc.save(path)
+
+
+def _oku_sem_doc(path):
+    doc = Document()
+    doc.add_paragraph("Grupa 8")
+    table = doc.add_table(rows=2, cols=2)
+    table.rows[0].cells[0].text = "Data seminarium"
+    table.rows[0].cells[1].text = "Tytuł"
+    table.rows[1].cells[0].text = "02.10.2026\n8:30 – 9:15"
+    table.rows[1].cells[1].text = "Glaucoma basics"
+    doc.save(path)
+
+
+def test_okulistyka_real_shape(tmp_path):
+    entry = _entry(kind="okulistyka", subject="Okulistyka", groups=("8",))
+    path = tmp_path / "oku.docx"
+    _oku_doc(path)
     rotations = parse_okulistyka_document(str(path), entry, "8")
-    assert len(rotations) == 1
-    assert rotations[0].kind == "rotation"
+    kinds = {(e.kind, e.group) for e in rotations}
+    assert ("rotation", "8B") in kinds
+    assert ("rotation", "8A") in kinds
+    assert ("clinical", "8") in kinds
+    scoped = parse_okulistyka_document(str(path), entry, "8", "8.2")
+    assert {(e.kind, e.group) for e in scoped} == {
+        ("rotation", "8B"),
+        ("seminar", "8B"),
+        ("clinical", "8"),
+    }
 
     sem_entry = _entry(kind="okulistyka-seminaria", groups=("8", "9"))
-    sem_doc = Document()
-    sem_table = sem_doc.add_table(rows=2, cols=3)
-    sem_table.rows[0].cells[0].text = "Date"
-    sem_table.rows[0].cells[1].text = "Time"
-    sem_table.rows[0].cells[2].text = "Topic"
-    sem_table.rows[1].cells[0].text = "2026-12-03"
-    sem_table.rows[1].cells[1].text = "10:00-11:30"
-    sem_table.rows[1].cells[2].text = "Glaucoma"
     sem_path = tmp_path / "sem.docx"
-    sem_doc.save(sem_path)
+    _oku_sem_doc(sem_path)
     seminars = parse_okulistyka_seminaria(str(sem_path), sem_entry, "8")
     assert len(seminars) == 1
     assert seminars[0].group == "8"
+    assert seminars[0].start == datetime(2026, 10, 2, 8, 30, tzinfo=WARSAW)
 
 
 def test_group_matching_boundaries():

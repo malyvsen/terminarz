@@ -1,7 +1,6 @@
 """CMUJ collection with the relevance gate and placeholder suppression."""
 
 import logging
-import re
 from datetime import date, datetime
 from pathlib import Path
 
@@ -45,99 +44,6 @@ def _is_known_future(entry: CatalogEntry, window_end: datetime) -> bool:
     except ValueError:
         return False
     return academic_start > window_end.date()
-
-
-def _adapt_chirurgia_pdf(path: str) -> list[dict]:
-    import pdfplumber
-
-    rows: list[dict] = []
-    with pdfplumber.open(path) as pdf:
-        for page in pdf.pages:
-            for table in page.extract_tables() or []:
-                if not table:
-                    continue
-                header = [(cell or "").strip().lower() for cell in table[0]]
-                if not any("subject" in cell or "przedmiot" in cell for cell in header):
-                    continue
-                for record in table[1:]:
-                    cells = [(cell or "").strip() for cell in record]
-                    if len(cells) < 2 or not cells[0] or not cells[1]:
-                        continue
-                    day = _parse_day(cells[1])
-                    if day is None:
-                        continue
-                    groups = re.split(r"[\s,;]+", " ".join(cells[2:]).strip())
-                    rows.append(
-                        {
-                            "subject": cells[0],
-                            "date": day.isoformat(),
-                            "groups": [part for part in groups if part],
-                        }
-                    )
-    return rows
-
-
-def _parse_day(raw: str) -> date | None:
-    text = raw.strip()
-    try:
-        return datetime.fromisoformat(text).date()
-    except ValueError:
-        pass
-    match = re.match(r"^(\d{1,2})\.(\d{1,2})\.(\d{4})$", text)
-    if match:
-        day, month, year = (int(part) for part in match.groups())
-        return date(year, month, day)
-    return None
-
-
-def _cell(cells: list[str], index: dict[str, int], name: str) -> str:
-    position = index[name]
-    return cells[position] if position < len(cells) else ""
-
-
-def _adapt_interna_pdf(path: str) -> list[dict]:
-    import pdfplumber
-
-    blocks: list[dict] = []
-    with pdfplumber.open(path) as pdf:
-        for page in pdf.pages:
-            for table in page.extract_tables() or []:
-                if not table:
-                    continue
-                header = [(cell or "").strip().lower() for cell in table[0]]
-                if "dean_group" not in header:
-                    continue
-                index = {name: position for position, name in enumerate(header)}
-                for record in table[1:]:
-                    cells = [(cell or "").strip() for cell in record]
-                    if not any(cells):
-                        continue
-                    kind_text = _cell(cells, index, "kind")
-                    date_text = _cell(cells, index, "date")
-                    dates_text = _cell(cells, index, "dates")
-                    block: dict = {
-                        "kind": "seminar" if kind_text == "seminar" else "exercise",
-                        "dean_group": _cell(cells, index, "dean_group"),
-                        "exercise_group": _cell(cells, index, "exercise_group"),
-                        "unit": _cell(cells, index, "unit"),
-                        "unit_code": _cell(cells, index, "unit_code"),
-                        "topic": _cell(cells, index, "topic"),
-                        "start": _cell(cells, index, "start") or "08:00",
-                        "end": _cell(cells, index, "end") or "12:00",
-                    }
-                    dates = [
-                        parsed
-                        for raw in dates_text.split(",")
-                        if (parsed := _parse_day(raw))
-                    ]
-                    if date_text and (parsed := _parse_day(date_text)):
-                        dates.append(parsed)
-                    block["dates"] = dates
-                    if date_text and not dates:
-                        continue
-                    block["date"] = dates[0] if dates else None
-                    blocks.append(block)
-    return blocks
 
 
 def collect_cmuj(
@@ -200,18 +106,7 @@ def collect_cmuj(
                 continue
             raise RuntimeError(f"CMUJ fetch failed for {entry.key}: {exc}") from exc
         try:
-            if entry.kind == "interna":
-                tables = _adapt_interna_pdf(local)
-                parsed = do_parse(
-                    local, entry, weeks, year, group, subgroup, now, tables=tables
-                )
-            elif entry.kind == "chirurgia":
-                rows = _adapt_chirurgia_pdf(local)
-                parsed = do_parse(
-                    local, entry, weeks, year, group, subgroup, now, tables=rows
-                )
-            else:
-                parsed = do_parse(local, entry, weeks, year, group, subgroup, now)
+            parsed = do_parse(local, entry, weeks, year, group, subgroup, now)
         except Exception as exc:
             if is_known_past(entry, window_start):
                 logger.warning("Skipping past source %s: %s", entry.key, exc)
