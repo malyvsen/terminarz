@@ -1,0 +1,232 @@
+# Pinned CMUJ (Collegium Medicum UJ) department sources. Never commit downloads.
+#
+# Re-pinning for a new academic year:
+# - Probe the master-index page for the new year's matrix and calendar links,
+#   and each department page for its new schedule file.
+# - Record in `note`: the probe date, what the link text said, and which row
+#   is the group truth when the link text disagrees with the sheet headers.
+# - Move `current: true` to the new year's entries; several entries of one
+#   kind may stay current when they cover different groups.
+#   A sync run picks every current source covering the requested group.
+sources:
+  - key: master-index
+    url: https://wl.cm.uj.edu.pl/dydaktyka/kierunek-lekarski
+    kind: master-index
+    academic_year: "2026/2027"
+    groups: []
+    note: Defines which year file vs Interna/Chirurgia/Kardiologia override applies.
+
+  - key: year-IV-2026-2027
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/08/IV-rok_2026-2027.pdf
+    kind: rotation-matrix
+    academic_year: "2026/2027"
+    year: "IV"
+    current: true
+    groups: []
+    note: Block rotation matrix, group rows by teaching-week columns.
+
+  - key: neurology-rozpis-wl-8-11
+    url: https://neurologia.wl.uj.edu.pl/documents/24927662/100253714/Rozpis+zaje%CC%A8c%CC%81+z+grupami+WL+8+i+1+1+%282%29+-+wersja+dla+studento%CC%81w.xlsx/ecdccd31-f14a-4d85-9896-d976bb32d8eb
+    kind: neurology-rozpis
+    academic_year: "2026/2027"
+    year: "IV"
+    subject: Neurologia
+    current: true
+    groups:
+      - 8A
+      - 8B
+      - 8C
+      - 11A
+      - 11B
+      - 11C
+    note: Link says WL 8 i 11; row-3 subgroup headers are the truth.
+
+  - key: neurology-rozpis-wl-1-2
+    url: file:data/2026-2027/neurologia/rozpis-wl-1-2.xlsx
+    kind: neurology-rozpis
+    academic_year: "2026/2027"
+    year: "IV"
+    subject: Neurologia
+    current: true
+    groups:
+      - 1A
+      - 1B
+      - 1C
+      - 2A
+      - 2B
+      - 2C
+    note: "Direct send, no public URL (department page links only the WL 8/11 file). Sheet 'Gr 9 i 10 WL' of 'Rozpis zajęć z grupami WL 2 i 1 (4).xlsx': WL2 block in columns C-H, WL1 block in columns J-O, sharing date/time in A-B."
+
+  - key: interna-iv-sem1
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/09/IV-rok_2026-2027-Interna_I-sem.pdf
+    kind: interna
+    academic_year: "2026/2027"
+    year: "IV"
+    subject: Choroby wewnętrzne
+    current: true
+    groups:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+      - "6"
+      - "7"
+      - "8"
+    teaching_system: four_day
+    subject_codes:
+      I KK: I Klinika Kardiologii i Elektrokardiologii Interwencyjnej oraz Nadciśnienia Tętniczego
+      II KK: II Klinika Kardiologii
+      Gastro: Katedra Gastroenterologii i Hepatologii / Klinika Toksykologii
+      KChSN: Klinika Chorób Serca i Naczyń
+      KChW: Klinika Choroby Wieńcowej i Niewydolności Serca
+      KElek: Klinika Elektrokardiologii
+      KKI: Klinika Kardiologii Interwencyjnej
+      Pulm-SU: Klinika Pulmonologii
+      Pulm-KSS: Ośrodek Transplantologii i Chorób Śródmiąższowych Płuc
+      OWWS: Ośrodek Wad Wrodzonych Serca u Młodocianych i Dorosłych
+    note: Winter semester (groups 1-8, blocks from weeks I/VI/XI/XVI). Unit names seeded from the II-sem legend; the I-sem legend swaps the KChW/KChSN names and truncates the I KK name.
+
+  - key: interna-iv-sem2
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/09/IV-rok_2026-2027-Interna_II-sem.pdf
+    kind: interna
+    academic_year: "2026/2027"
+    year: "IV"
+    subject: Choroby wewnętrzne
+    current: true
+    groups:
+      - "7"
+      - "8"
+      - "9"
+      - "10"
+      - "11"
+      - "12"
+      - "13"
+      - "14"
+    teaching_system: four_day
+    subject_codes:
+      I KK: I Klinika Kardiologii i Elektrokardiologii Interwencyjnej oraz Nadciśnienia Tętniczego
+      II KK: II Klinika Kardiologii
+      Gastro: Katedra Gastroenterologii i Hepatologii / Klinika Toksykologii
+      KChSN: Klinika Chorób Serca i Naczyń
+      KChW: Klinika Choroby Wieńcowej i Niewydolności Serca
+      KElek: Klinika Elektrokardiologii
+      KKI: Klinika Kardiologii Interwencyjnej
+      Pulm-SU: Klinika Pulmonologii
+      Pulm-KSS: Ośrodek Transplantologii i Chorób Śródmiąższowych Płuc
+      OWWS: Ośrodek Wad Wrodzonych Serca u Młodocianych i Dorosłych
+    note: Summer semester (groups 7-8 finish the winter block, 9-10 from week IV, 11-12 from IX, 13-14 from XIV).
+
+  - key: chirurgia-iv
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/09/Chirurgia_IV_2026–2027.pdf
+    kind: chirurgia
+    academic_year: "2026/2027"
+    year: "IV"
+    subject: Chirurgia
+    current: true
+    groups:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+      - "6"
+      - "7"
+      - "8"
+      - "9"
+      - "10"
+      - "11"
+      - "12"
+      - "13"
+      - "14"
+    note: Date-explicit block table (rows are subjects, cells are dean group numbers).
+
+  - key: okulistyka-iv-harmonogram
+    url: https://okulistyka.cm-uj.krakow.pl/cm/uploads/2026/09/HARMONOGRAM-ZAJEC-DLA-kierunku-lekarskiego-2025-2027-2.docx
+    kind: okulistyka
+    academic_year: "2026/2027"
+    year: "IV"
+    subject: Okulistyka
+    current: true
+    groups:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+      - "6"
+      - "7"
+      - "8"
+      - "9"
+      - "10"
+      - "11"
+      - "12"
+      - "13"
+      - "14"
+    note: "Probed 2026-12-02: department dydaktyka page links both files; 14 tables in dean order 4,7,9,10,12,2,14,13,6,5,8,3,11,1, each 6 station rows x 10 day columns."
+
+  - key: okulistyka-iv-seminaria
+    url: https://okulistyka.cm-uj.krakow.pl/cm/uploads/2026/09/SEMINARIA-Z-OKULISTYKI-dla-kierunku-lekarskiego-2026-2027-2.docx
+    kind: okulistyka-seminaria
+    academic_year: "2026/2027"
+    year: "IV"
+    subject: Okulistyka
+    current: true
+    groups:
+      - "1"
+      - "2"
+      - "3"
+      - "4"
+      - "5"
+      - "6"
+      - "7"
+      - "8"
+      - "9"
+      - "10"
+      - "11"
+      - "12"
+      - "13"
+      - "14"
+    note: "Probed 2026-12-02: same page and table order; 5 seminar rows per dean group, shared slots repeat across rows."
+
+  - key: kalendarz-2026-2027-5day
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/08/Kalendarz_2026-2027.pdf
+    kind: kalendarz
+    academic_year: "2026/2027"
+    groups: []
+    note: 5-day teaching weeks for years I, II, IV, V.
+
+  - key: kalendarz-2026-2027-4day
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/08/Kalendarz_2026-2027_IIIrok_IVrokinterna-1.pdf
+    kind: kalendarz
+    academic_year: "2026/2027"
+    groups: []
+    note: 4-day teaching weeks for year III and year IV interna block.
+
+  - key: kalendarz-2026-2027-cyclic-5day
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/08/Kalendarz_2026-2027_cykliczny_tygodnie.pdf
+    kind: kalendarz
+    academic_year: "2026/2027"
+    groups: []
+    note: Cyclic schedule in 5-day teaching weeks.
+
+  - key: kalendarz-2026-2027-cyclic-4day
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/08/Kalendarz_2026-2027_cykliczny_tygodnie_IIIrok_IVrokinterna.pdf
+    kind: kalendarz
+    academic_year: "2026/2027"
+    groups: []
+    note: Cyclic schedule in 4-day teaching weeks.
+
+  - key: kalendarz-2026-2027-vi-al
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/08/Kalendarz_2026-2027_VIrok_AL.pdf
+    kind: kalendarz
+    academic_year: "2026/2027"
+    groups: []
+    note: Year VI A-L path.
+
+  - key: kalendarz-2026-2027-vi-mz
+    url: https://wl.cm.uj.edu.pl/cm/uploads/2026/08/Kalendarz_2026-2027_VIrok_MZ.pdf
+    kind: kalendarz
+    academic_year: "2026/2027"
+    groups: []
+    note: Year VI M-Z path.
