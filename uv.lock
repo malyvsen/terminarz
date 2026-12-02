@@ -2,6 +2,16 @@ version = 1
 revision = 5
 requires-python = ">=3.15"
 
+[manifest]
+members = [
+    "cmuj-sources",
+    "gcal-sink",
+    "schedule-types",
+    "sync",
+    "terminarz",
+    "uafm-timetable",
+]
+
 [[package]]
 name = "click"
 version = "8.5.1"
@@ -10,6 +20,11 @@ sdist = { url = "https://files.pythonhosted.org/packages/45/37/edbf1b0707709013c
 wheels = [
     { url = "https://files.pythonhosted.org/packages/31/7d/164b7ffc8624fe9efb4221bf9af485d5c1e41b9ae118045d2b6dc5457d8b/click-8.5.1-py3-none-any.whl", hash = "sha256:8bb5376d2006950386f8c6427613334a2acadc5f559cb80e638d00b4df957e37", size = 126163, upload-time = "2026-11-06T17:36:59.287Z" },
 ]
+
+[[package]]
+name = "cmuj-sources"
+version = "0.1.0"
+source = { editable = "libs/cmuj-sources" }
 
 [[package]]
 name = "colorama"
@@ -41,6 +56,11 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/7a/6a/3f82f7a06217778282bc4456af1b4ffb3bc4b2c8e7891d00e8323f9ad0b8/deptry-0.25.1-cp310-abi3-win_amd64.whl", hash = "sha256:b59a560cb7dffb21832a98bb80d33d614cfb5630ea36ce21833eabf4eae3df99", size = 1718489, upload-time = "2026-03-18T23:22:28.589Z" },
     { url = "https://files.pythonhosted.org/packages/c7/7f/cd6b3ac8cf95f2f1c5c7a74ff6452e9098af89a9b56607381f677880641e/deptry-0.25.1-cp310-abi3-win_arm64.whl", hash = "sha256:6efffd8116fb9d2c45a251382ce4ce1c38dbb17179f581ec9231ed5390f7fc12", size = 1647020, upload-time = "2026-03-18T23:22:23.311Z" },
 ]
+
+[[package]]
+name = "gcal-sink"
+version = "0.1.0"
+source = { editable = "libs/gcal-sink" }
 
 [[package]]
 name = "iniconfig"
@@ -132,9 +152,19 @@ wheels = [
 ]
 
 [[package]]
+name = "schedule-types"
+version = "0.1.0"
+source = { editable = "libs/schedule-types" }
+
+[[package]]
+name = "sync"
+version = "0.1.0"
+source = { editable = "apps/sync" }
+
+[[package]]
 name = "terminarz"
 version = "0.1.0"
-source = { virtual = "." }
+source = { editable = "." }
 
 [package.dev-dependencies]
 dev = [
@@ -178,3 +208,8 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/68/b0/ecb8aa569131c81e9e0df99908cf578de47015550f1da377979f412940b0/ty-1.0.0-py3-none-win_amd64.whl", hash = "sha256:3766baad89e2de310bbcf641b1af6cd018c037ecddcfaf0cc65652ee48f12642", size = 15389185, upload-time = "2026-12-01T16:47:26.951Z" },
     { url = "https://files.pythonhosted.org/packages/ee/4c/bd2c62051747eaeec24cc9183dfd8f1e314c225bd4a4f56f4d79885974e1/ty-1.0.0-py3-none-win_arm64.whl", hash = "sha256:03a67077356e8eb9ecc2bd02d7ecd5782b45d00274d88c1cd707c6d6d7f61128", size = 14636001, upload-time = "2026-12-01T16:47:29.196Z" },
 ]
+
+[[package]]
+name = "uafm-timetable"
+version = "0.1.0"
+source = { editable = "libs/uafm-timetable" }

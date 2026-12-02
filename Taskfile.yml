@@ -8,6 +8,8 @@ tasks:
     cmds:
       - git config core.hooksPath scripts/git-hooks
       - env -u VIRTUAL_ENV uv sync --all-packages --all-groups --all-extras --locked
+      - mkdir -p .state
+      - if [ ! -f .state/providers.yml ]; then cp providers.example.yml .state/providers.yml; fi
 
   check:
     desc: Run all automated checks
