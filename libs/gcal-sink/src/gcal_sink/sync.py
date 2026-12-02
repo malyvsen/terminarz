@@ -1,0 +1,191 @@
+"""Update-in-place sync with coverage-scoped prune and dry-run preview."""
+
+import logging
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import datetime
+
+from schedule_types import Event, content_hash, ensure_aware, now_warsaw, stable_id
+
+from .auth import ensure_calendar
+from .mapping import (
+    TIME_ZONE,
+    is_owned,
+    owned_provider,
+    owned_stable_id,
+    to_resource,
+)
+
+logger = logging.getLogger(__name__)
+
+__all__ = ["SyncResult", "sync_events"]
+
+
+@dataclass(frozen=True)
+class SyncResult:
+    inserted: int
+    updated: int
+    deleted: int
+
+
+def _parse_moment(value: str) -> datetime | None:
+    try:
+        normalized = value.replace("Z", "+00:00") if value.endswith("Z") else value
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed
+
+
+def _resource_start(resource: dict) -> str | None:
+    start = resource.get("start", {}).get("dateTime")
+    return start if isinstance(start, str) else None
+
+
+def _resource_hash(resource: dict) -> str | None:
+    hashed = (
+        resource.get("extendedProperties", {})
+        .get("private", {})
+        .get("terminarz_content_hash")
+    )
+    return hashed if isinstance(hashed, str) else None
+
+
+def _resource_end(resource: dict) -> datetime | None:
+    end = resource.get("end", {})
+    raw = end.get("dateTime")
+    if isinstance(raw, str):
+        return _parse_moment(raw)
+    return None
+
+
+def _list_all(service, calendar_id: str, time_min: str, time_max: str) -> list[dict]:
+    items: list[dict] = []
+    page_token: str | None = None
+    while True:
+        batch, page_token = service.list_events(
+            calendar_id, time_min, time_max, page_token
+        )
+        items.extend(batch)
+        if not page_token:
+            return items
+
+
+def sync_events(
+    service,
+    calendar_name: str,
+    provider: str,
+    wanted: Iterable[Event],
+    window_start: datetime,
+    window_end: datetime,
+    dry_run: bool = False,
+    now: datetime | None = None,
+    prune: bool = True,
+    prune_filter: Callable[[dict], bool] | None = None,
+) -> SyncResult:
+    wanted_events = list(wanted)
+    for event in wanted_events:
+        if event.provider != provider:
+            raise ValueError(f"event provider {event.provider} != {provider}")
+    moment = ensure_aware(now) if now is not None else now_warsaw()
+    ensure_aware(window_start)
+    ensure_aware(window_end)
+
+    calendar_id = ensure_calendar(service, calendar_name, TIME_ZONE, dry_run)
+    if calendar_id is None:
+        total = len(wanted_events)
+        logger.info("Dry run: would insert %d events", total)
+        return SyncResult(inserted=total, updated=0, deleted=0)
+
+    time_min = window_start.isoformat()
+    time_max = window_end.isoformat()
+    owned = [
+        r for r in _list_all(service, calendar_id, time_min, time_max) if is_owned(r)
+    ]
+
+    owned_by_stable: dict[str, dict] = {}
+    for resource in owned:
+        sid = owned_stable_id(resource)
+        if sid is not None and sid not in owned_by_stable:
+            owned_by_stable[sid] = resource
+    owned_by_start_hash: dict[tuple[str, str], dict] = {}
+    for resource in owned:
+        start = _resource_start(resource)
+        hashed = _resource_hash(resource)
+        if start is not None and hashed is not None:
+            owned_by_start_hash.setdefault((start, hashed), resource)
+
+    inserted = 0
+    updated = 0
+    matched_ids: set[str] = set()
+    wanted_sids: set[str] = set()
+
+    for event in wanted_events:
+        sid = stable_id(event)
+        hashed = content_hash(event)
+        wanted_sids.add(sid)
+        existing = owned_by_stable.get(sid)
+        if existing is not None:
+            if _resource_hash(existing) != hashed:
+                if dry_run:
+                    updated += 1
+                else:
+                    service.patch_event(calendar_id, existing["id"], to_resource(event))
+                    updated += 1
+                logger.info("Patch %s", sid)
+            resource_id = existing.get("id")
+            if isinstance(resource_id, str):
+                matched_ids.add(resource_id)
+            continue
+        fallback = owned_by_start_hash.get((event.start.isoformat(), hashed))
+        if fallback is not None and owned_provider(fallback) == provider:
+            fallback_id = fallback.get("id")
+            if isinstance(fallback_id, str):
+                matched_ids.add(fallback_id)
+                if dry_run:
+                    updated += 1
+                else:
+                    service.patch_event(calendar_id, fallback_id, to_resource(event))
+                    updated += 1
+                logger.info("Migrate identity %s", sid)
+                continue
+        if dry_run:
+            inserted += 1
+        else:
+            service.insert_event(calendar_id, to_resource(event))
+            inserted += 1
+        logger.info("Insert %s", sid)
+
+    deleted = 0
+    if prune:
+        for resource in owned:
+            if owned_provider(resource) != provider:
+                continue
+            resource_id = resource.get("id")
+            if isinstance(resource_id, str) and resource_id in matched_ids:
+                continue
+            if owned_stable_id(resource) in wanted_sids:
+                continue
+            if prune_filter is not None and not prune_filter(resource):
+                continue
+            end = _resource_end(resource)
+            if end is None or end <= moment:
+                continue
+            if dry_run:
+                deleted += 1
+            else:
+                if isinstance(resource_id, str):
+                    service.delete_event(calendar_id, resource_id)
+                deleted += 1
+            logger.info("Delete %s", owned_stable_id(resource))
+
+    logger.info(
+        "Sync %s: inserted %d, updated %d, deleted %d",
+        provider,
+        inserted,
+        updated,
+        deleted,
+    )
+    return SyncResult(inserted=inserted, updated=updated, deleted=deleted)
