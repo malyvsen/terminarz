@@ -1,7 +1,12 @@
 """CMUJ department source catalog and parsers."""
 
 from .catalog import Catalog, CatalogEntry, load_catalog
-from .downloading import MissingLocalFileError, UnsafePathError, fetch
+from .downloading import (
+    MissingLocalFileError,
+    UnsafePathError,
+    fetch,
+    quote_url,
+)
 from .groups import covers, dean_number, parse_subgroup
 from .parsers import (
     parse_chirurgia_tables,
@@ -35,5 +40,6 @@ __all__ = [
     "parse_okulistyka_seminaria",
     "parse_source_file",
     "parse_subgroup",
+    "quote_url",
     "suppress_placeholders",
 ]

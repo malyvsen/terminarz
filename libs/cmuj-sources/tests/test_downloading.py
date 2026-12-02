@@ -1,7 +1,7 @@
 import urllib.request
 
 import pytest
-from cmuj_sources import MissingLocalFileError, UnsafePathError, fetch
+from cmuj_sources import MissingLocalFileError, UnsafePathError, fetch, quote_url
 from cmuj_sources.catalog import CatalogEntry
 
 
@@ -68,3 +68,28 @@ def test_remote_download_uses_cache(tmp_path, monkeypatch):
     target = fetch(entry, tmp_path / "cache", tmp_path)
     assert target.read_bytes() == b"remote-bytes"
     assert target.name == "test-entry.pdf"
+
+
+def test_non_ascii_url_is_percent_encoded(tmp_path, monkeypatch):
+    entry = _entry(url="https://example.test/Chirurgia_IV_2026–2027.pdf")
+    assert quote_url(entry.url).endswith("Chirurgia_IV_2026%E2%80%932027.pdf")
+
+    seen: list[str] = []
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b"remote-bytes"
+
+    def _capture(url):
+        seen.append(str(url))
+        return FakeResponse()
+
+    monkeypatch.setattr(urllib.request, "urlopen", _capture)
+    fetch(entry, tmp_path / "cache", tmp_path)
+    assert seen == [quote_url(entry.url)]

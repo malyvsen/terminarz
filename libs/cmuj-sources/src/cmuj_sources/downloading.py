@@ -3,7 +3,7 @@
 import logging
 import urllib.request
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import quote, urlparse, urlsplit, urlunsplit
 
 from .catalog import CatalogEntry
 
@@ -13,6 +13,7 @@ __all__ = [
     "MissingLocalFileError",
     "UnsafePathError",
     "fetch",
+    "quote_url",
 ]
 
 
@@ -32,13 +33,22 @@ def _cache_name(entry: CatalogEntry) -> str:
     return f"{entry.key}{suffix}"
 
 
+def quote_url(url: str) -> str:
+    """Percent-encode non-ASCII characters in a catalog URL path."""
+
+    parts = urlsplit(url)
+    return urlunsplit(
+        (parts.scheme, parts.netloc, quote(parts.path), parts.query, parts.fragment)
+    )
+
+
 def fetch(entry: CatalogEntry, cache_dir: Path, repo_root: Path) -> Path:
     cache_dir.mkdir(parents=True, exist_ok=True)
     if entry.url.startswith("file:"):
         return _fetch_local(entry, repo_root)
     target = cache_dir / _cache_name(entry)
     logger.info("Downloading %s to %s", entry.key, target)
-    with urllib.request.urlopen(entry.url) as response:  # noqa: S310
+    with urllib.request.urlopen(quote_url(entry.url)) as response:  # noqa: S310
         target.write_bytes(response.read())
     return target
 
