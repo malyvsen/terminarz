@@ -44,12 +44,6 @@ class CatalogEntry:
 class Catalog:
     entries: tuple[CatalogEntry, ...]
 
-    def by_key(self, key: str) -> CatalogEntry:
-        for entry in self.entries:
-            if entry.key == key:
-                return entry
-        raise KeyError(f"Unknown catalog key: {key}")
-
     def current_for_group(self, year: str, group: str) -> list[CatalogEntry]:
         group_text = str(group)
         matching = []

@@ -22,6 +22,7 @@ from .parsers import (
     parse_source_file,
     parse_week_header,
     repair_vertical_text,
+    roman_to_int,
     suppress_placeholders,
     weekday_number,
 )
@@ -54,6 +55,7 @@ __all__ = [
     "parse_week_header",
     "quote_url",
     "repair_vertical_text",
+    "roman_to_int",
     "suppress_placeholders",
     "weekday_number",
 ]

@@ -148,10 +148,7 @@ def _moment(day, clock: tuple[int, int]) -> datetime:
 
 
 def _cell_moments(weeks: TeachingWeeks, system: str, week: int):
-    try:
-        return weeks.dates_for(system, week)
-    except Exception:
-        return ()
+    return weeks.dates_for(system, week)
 
 
 def _grid_tables(page):

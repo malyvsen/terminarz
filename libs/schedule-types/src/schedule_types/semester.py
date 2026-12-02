@@ -40,23 +40,13 @@ def resolve_semester_window(
 
     today_date = _as_date(today)
 
-    if semester_start is not None or semester_end is not None:
-        if semester_start is not None and semester_end is not None:
-            start_date = semester_start
-            end_date = semester_end
-        elif semester_start is not None:
-            start_date = semester_start
-            _, end_date = _rule_window(today_date)
-            if end_date < start_date:
-                end_date = start_date
-        else:
-            assert semester_end is not None
-            end_date = semester_end
-            start_date, _ = _rule_window(today_date)
-            if start_date > end_date:
-                start_date = end_date
-    else:
-        start_date, end_date = _rule_window(today_date)
+    rule_start, rule_end = _rule_window(today_date)
+    start_date = semester_start if semester_start is not None else rule_start
+    end_date = semester_end if semester_end is not None else rule_end
+    if semester_start is not None and semester_end is None and end_date < start_date:
+        end_date = start_date
+    if semester_end is not None and semester_start is None and start_date > end_date:
+        start_date = end_date
 
     if end_date < start_date:
         raise ValueError("semester end is before semester start")
@@ -66,10 +56,9 @@ def resolve_semester_window(
 def _rule_window(today: date) -> tuple[date, date]:
     month = today.month
     year = today.year
-    if month >= WINTER_START_MONTH or (month == WINTER_END_MONTH and today.day <= 31):
-        if month >= WINTER_START_MONTH:
-            return (today, date(year + 1, WINTER_END_MONTH, WINTER_END_DAY))
-        return (today, date(year, WINTER_END_MONTH, WINTER_END_DAY))
+    if month >= WINTER_START_MONTH or month == WINTER_END_MONTH:
+        end_year = year + 1 if month >= WINTER_START_MONTH else year
+        return (today, date(end_year, WINTER_END_MONTH, WINTER_END_DAY))
     if month == 2:
         return (
             date(year, SUMMER_START_MONTH, SUMMER_START_DAY),

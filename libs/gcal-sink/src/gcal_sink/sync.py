@@ -30,8 +30,7 @@ class SyncResult:
 
 def _parse_moment(value: str) -> datetime | None:
     try:
-        normalized = value.replace("Z", "+00:00") if value.endswith("Z") else value
-        parsed = datetime.fromisoformat(normalized)
+        parsed = datetime.fromisoformat(value)
     except ValueError:
         return None
     if parsed.tzinfo is None or parsed.utcoffset() is None:
@@ -129,11 +128,9 @@ def sync_events(
         existing = owned_by_stable.get(sid)
         if existing is not None:
             if _resource_hash(existing) != hashed:
-                if dry_run:
-                    updated += 1
-                else:
+                if not dry_run:
                     service.patch_event(calendar_id, existing["id"], to_resource(event))
-                    updated += 1
+                updated += 1
                 logger.info("Patch %s", sid)
             resource_id = existing.get("id")
             if isinstance(resource_id, str):
@@ -144,18 +141,14 @@ def sync_events(
             fallback_id = fallback.get("id")
             if isinstance(fallback_id, str):
                 matched_ids.add(fallback_id)
-                if dry_run:
-                    updated += 1
-                else:
+                if not dry_run:
                     service.patch_event(calendar_id, fallback_id, to_resource(event))
-                    updated += 1
+                updated += 1
                 logger.info("Migrate identity %s", sid)
                 continue
-        if dry_run:
-            inserted += 1
-        else:
+        if not dry_run:
             service.insert_event(calendar_id, to_resource(event))
-            inserted += 1
+        inserted += 1
         logger.info("Insert %s", sid)
 
     deleted = 0
@@ -173,12 +166,9 @@ def sync_events(
             end = _resource_end(resource)
             if end is None or end <= moment:
                 continue
-            if dry_run:
-                deleted += 1
-            else:
-                if isinstance(resource_id, str):
-                    service.delete_event(calendar_id, resource_id)
-                deleted += 1
+            if not dry_run and isinstance(resource_id, str):
+                service.delete_event(calendar_id, resource_id)
+            deleted += 1
             logger.info("Delete %s", owned_stable_id(resource))
 
     logger.info(

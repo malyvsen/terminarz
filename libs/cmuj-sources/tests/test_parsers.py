@@ -19,11 +19,11 @@ from cmuj_sources import (
     parse_subgroup,
     parse_week_header,
     repair_vertical_text,
+    roman_to_int,
     suppress_placeholders,
     weekday_number,
 )
 from cmuj_sources.catalog import CatalogEntry
-from cmuj_sources.parsers.interna import roman_to_int
 from docx import Document
 from openpyxl import Workbook
 from reportlab.lib import colors
@@ -378,10 +378,7 @@ def test_cutoff_filters_ended_events():
     entry = _entry(kind="chirurgia", subject="Chirurgia")
     rows = [{"subject": "Past", "date": "2026-10-01", "groups": ["8"]}]
     late = datetime(2026, 12, 1, 12, 0, tzinfo=WARSAW)
-    assert (
-        parse_source_file("unused", entry, WEEKS, "IV", "8", None, late, tables=rows)
-        == []
-    )
+    assert parse_source_file("unused", entry, WEEKS, "8", None, late, tables=rows) == []
 
 
 def _placeholder(start_h: int, group: str = "8B") -> Event:

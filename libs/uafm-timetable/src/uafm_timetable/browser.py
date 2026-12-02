@@ -48,8 +48,9 @@ def fetch_timetable_pdf(
     creds = credentials or load_credentials()
     make_browser = browser_factory or FirefoxBrowser
     code_for = code_generator or _default_code
-    browser = make_browser()
+    browser: Browser | None = None
     try:
+        browser = make_browser()
         logger.info("Opening dziekanat login")
         browser.open_login()
         code = code_for(creds.totp_secret)
@@ -65,7 +66,8 @@ def fetch_timetable_pdf(
         browser.download_pdf(target)
         return target
     finally:
-        browser.quit()
+        if browser is not None:
+            browser.quit()
 
 
 class FirefoxBrowser:
@@ -141,7 +143,7 @@ class FirefoxBrowser:
         from selenium.webdriver.support.ui import WebDriverWait
 
         self._driver.find_element(By.CSS_SELECTOR, "a.export-pdf").click()
-        WebDriverWait(self._driver, 60).until(lambda driver: Path(str(dest)).exists())
+        WebDriverWait(self._driver, 60).until(lambda driver: Path(dest).exists())
 
     def quit(self) -> None:
         self._driver.quit()

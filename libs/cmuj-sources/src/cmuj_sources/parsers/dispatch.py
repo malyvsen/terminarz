@@ -1,9 +1,8 @@
 """Kind dispatch with not-yet-ended post-filter and placeholder suppression."""
 
 import logging
-from collections.abc import Sequence
 from datetime import datetime
-from typing import Any, cast
+from typing import Any
 
 from schedule_types import Event, ensure_aware
 
@@ -40,19 +39,13 @@ def parse_source_file(
     path: str,
     entry: CatalogEntry,
     weeks: TeachingWeeks,
-    student_year: str,
     student_group: str,
     subgroup: str | None,
     now: datetime,
-    file_legend: dict[str, str] | None = None,
-    tables: Sequence[Sequence[Sequence[str | None]]]
-    | list[dict[str, Any]]
-    | None = None,
+    tables: list[dict[str, Any]] | None = None,
 ) -> list[Event]:
     ensure_aware(now)
     if entry.kind == "rotation-matrix":
-        _ = tables
-        _ = file_legend
         events = extract_matrix_events(path, entry, weeks, student_group)
     elif entry.kind == "neurology-rozpis":
         events = parse_neurology_workbook(path, entry, student_group)
@@ -62,7 +55,7 @@ def parse_source_file(
 
             records = parse_interna_pdf(path, entry, weeks)
         else:
-            records = cast(list[dict[str, Any]], tables)
+            records = tables
         events = parse_interna_tables(records, entry, student_group, subgroup)
     elif entry.kind == "chirurgia":
         if tables is None:
@@ -70,7 +63,7 @@ def parse_source_file(
 
             records = parse_chirurgia_pdf(path, entry)
         else:
-            records = cast(list[dict[str, Any]], tables)
+            records = tables
         events = parse_chirurgia_tables(records, entry, student_group)
     elif entry.kind == "okulistyka":
         events = parse_okulistyka_document(path, entry, student_group, subgroup)
@@ -82,5 +75,4 @@ def parse_source_file(
     logger.info(
         "Parsed %d events from %s (%d upcoming)", len(events), entry.key, len(upcoming)
     )
-    _ = student_year
     return upcoming

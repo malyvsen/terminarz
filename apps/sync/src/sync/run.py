@@ -9,7 +9,7 @@ from pathlib import Path
 from gcal_sink import SyncResult, sync_events
 from schedule_types import Event, ensure_aware, now_warsaw, resolve_semester_window
 
-from .cmuj_flow import CmujCollection, collect_cmuj
+from .cmuj_flow import collect_cmuj
 from .config import ProvidersConfig
 from .uafm_flow import collect_uafm
 
@@ -29,6 +29,15 @@ class RunOptions:
     now: datetime | None = None
 
 
+@dataclass(frozen=True)
+class _Collected:
+    calendar: str
+    events: list[Event]
+    window_start: datetime
+    window_end: datetime
+    prune_filter: Callable[[dict], bool] | None = None
+
+
 def _window(
     today: datetime,
     explicit_start: date | None,
@@ -39,6 +48,18 @@ def _window(
     start = explicit_start or config_start
     end = explicit_end or config_end
     return resolve_semester_window(today, start, end)
+
+
+def _prune_to_dates(dates: frozenset[date]) -> Callable[[dict], bool]:
+    def _covered(resource: dict) -> bool:
+        start = (resource.get("start") or {}).get("dateTime") or ""
+        try:
+            day = datetime.fromisoformat(start.replace("Z", "+00:00")).date()
+        except ValueError:
+            return False
+        return day in dates
+
+    return _covered
 
 
 class _OverrideService:
@@ -56,19 +77,8 @@ class _OverrideService:
         _ = name, time_zone
         return self._calendar_id
 
-    def list_events(
-        self, calendar_id: str, time_min: str, time_max: str, page_token=None
-    ):
-        return self._inner.list_events(calendar_id, time_min, time_max, page_token)
-
-    def insert_event(self, calendar_id: str, body: dict) -> dict:
-        return self._inner.insert_event(calendar_id, body)
-
-    def patch_event(self, calendar_id: str, event_id: str, body: dict) -> dict:
-        return self._inner.patch_event(calendar_id, event_id, body)
-
-    def delete_event(self, calendar_id: str, event_id: str) -> None:
-        return self._inner.delete_event(calendar_id, event_id)
+    def __getattr__(self, name: str):
+        return getattr(self._inner, name)
 
 
 def run_providers(
@@ -89,7 +99,7 @@ def run_providers(
             )
     moment = ensure_aware(options.now) if options.now is not None else now_warsaw()
 
-    collected: dict[str, tuple[str, list[Event], Callable[[dict], bool] | None]] = {}
+    collected: dict[str, _Collected] = {}
     for provider in selected:
         if provider == "uafm":
             assert config.uafm is not None
@@ -104,10 +114,11 @@ def run_providers(
                 window[0].date(),
                 (window[1] - timedelta(days=1)).date(),
                 options.state_dir,
-                moment,
                 fetcher=uafm_fetcher,
             )
-            collected[provider] = (config.uafm.calendar, events, None)
+            collected[provider] = _Collected(
+                config.uafm.calendar, events, window[0], window[1]
+            )
         elif provider == "cmuj":
             assert config.cmuj is not None
             window = _window(
@@ -125,18 +136,13 @@ def run_providers(
                 fetch_fn=cmuj_fetcher,
                 parse_fn=cmuj_parser,
             )
-            assert isinstance(collection, CmujCollection)
-            prune_dates = set(collection.covered_dates)
-
-            def _prune(resource: dict, _dates=frozenset(prune_dates)) -> bool:
-                start = (resource.get("start") or {}).get("dateTime") or ""
-                try:
-                    day = datetime.fromisoformat(start.replace("Z", "+00:00")).date()
-                except ValueError:
-                    return False
-                return day in _dates
-
-            collected[provider] = (config.cmuj.calendar, collection.events, _prune)
+            collected[provider] = _Collected(
+                config.cmuj.calendar,
+                collection.events,
+                window[0],
+                window[1],
+                _prune_to_dates(frozenset(collection.covered_dates)),
+            )
         else:
             raise ValueError(f"Unknown provider {provider!r}")
 
@@ -147,27 +153,20 @@ def run_providers(
         make_service = load_service
     results: dict[str, SyncResult] = {}
     for provider in selected:
-        calendar_name, events, prune_filter = collected[provider]
-        window = _window(
-            moment,
-            options.semester_start,
-            options.semester_end,
-            config.uafm.semester_start if provider == "uafm" and config.uafm else None,
-            config.uafm.semester_end if provider == "uafm" and config.uafm else None,
-        )
+        wanted = collected[provider]
         service = make_service(options.state_dir)
         if options.calendar_id is not None:
             service = _OverrideService(service, options.calendar_id)
         result = sync_events(
             service,
-            calendar_name,
+            wanted.calendar,
             provider,
-            events,
-            window[0],
-            window[1],
+            wanted.events,
+            wanted.window_start,
+            wanted.window_end,
             dry_run=options.dry_run,
             now=moment,
-            prune_filter=prune_filter,
+            prune_filter=wanted.prune_filter,
         )
         results[provider] = result
         logger.info(

@@ -1,11 +1,13 @@
 """CMUJ collection with the relevance gate and placeholder suppression."""
 
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 
 from cmuj_sources import (
-    covers,
+    TeachingWeeks,
     load_catalog,
     load_weeks,
     parse_source_file,
@@ -16,13 +18,13 @@ from schedule_types import Event
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["CmujCollection", "collect_cmuj", "is_known_past"]
+__all__ = ["CmujCollection", "collect_cmuj"]
 
 
+@dataclass
 class CmujCollection:
-    def __init__(self, events: list[Event], covered_dates: set[date]) -> None:
-        self.events = events
-        self.covered_dates = covered_dates
+    events: list[Event]
+    covered_dates: set[date]
 
 
 def _academic_bounds(academic_year: str) -> tuple[date, date]:
@@ -30,7 +32,7 @@ def _academic_bounds(academic_year: str) -> tuple[date, date]:
     return (date(first, 10, 1), date(second, 9, 30))
 
 
-def is_known_past(entry: CatalogEntry, window_start: datetime) -> bool:
+def _is_known_past(entry: CatalogEntry, window_start: datetime) -> bool:
     try:
         _, academic_end = _academic_bounds(entry.academic_year)
     except ValueError:
@@ -56,27 +58,29 @@ def collect_cmuj(
     state_dir: Path,
     repo_root: Path | None = None,
     catalog_path: str | None = None,
-    fetch_fn=None,
-    parse_fn=None,
+    fetch_fn: Callable[[CatalogEntry], Path] | None = None,
+    parse_fn: Callable[
+        [str, CatalogEntry, TeachingWeeks, str, str | None, datetime], list[Event]
+    ]
+    | None = None,
 ) -> CmujCollection:
     from cmuj_sources import fetch
-    from cmuj_sources.downloading import MissingLocalFileError
 
     catalog = load_catalog(catalog_path) if catalog_path else load_catalog()
     weeks = load_weeks()
-    candidates = [
-        entry
-        for entry in catalog.entries
-        if entry.current and entry.kind not in ("master-index", "kalendarz")
-    ]
-    selected = [
-        entry
-        for entry in candidates
-        if (entry.year is None or entry.year == year) and covers(entry.groups, group)
-    ]
+    selected = catalog.current_for_group(year, group)
     if not selected:
-        known_groups = sorted({item for entry in candidates for item in entry.groups})
-        known_years = sorted({entry.year for entry in candidates if entry.year})
+        known_groups = sorted(
+            {
+                item
+                for entry in catalog.entries
+                if entry.current
+                for item in entry.groups
+            }
+        )
+        known_years = sorted(
+            {entry.year for entry in catalog.entries if entry.current and entry.year}
+        )
         raise ValueError(
             f"Unknown group {group!r} for year {year!r}; "
             f"known groups: {', '.join(known_groups)}; "
@@ -93,22 +97,16 @@ def collect_cmuj(
             logger.info("Skipping future source %s", entry.key)
             continue
         try:
-            path = do_fetch(entry)
-            local = str(path)
-        except MissingLocalFileError as exc:
-            if is_known_past(entry, window_start):
-                logger.warning("Skipping past source %s: %s", entry.key, exc)
-                continue
-            raise RuntimeError(f"CMUJ fetch failed for {entry.key}: {exc}") from exc
+            local = str(do_fetch(entry))
         except Exception as exc:
-            if is_known_past(entry, window_start):
+            if _is_known_past(entry, window_start):
                 logger.warning("Skipping past source %s: %s", entry.key, exc)
                 continue
             raise RuntimeError(f"CMUJ fetch failed for {entry.key}: {exc}") from exc
         try:
-            parsed = do_parse(local, entry, weeks, year, group, subgroup, now)
+            parsed = do_parse(local, entry, weeks, group, subgroup, now)
         except Exception as exc:
-            if is_known_past(entry, window_start):
+            if _is_known_past(entry, window_start):
                 logger.warning("Skipping past source %s: %s", entry.key, exc)
                 continue
             raise RuntimeError(f"CMUJ parse failed for {entry.key}: {exc}") from exc

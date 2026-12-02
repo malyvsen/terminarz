@@ -6,22 +6,17 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from .config import DEFAULT_STATE_DIR, load_providers
+from .config import DEFAULT_STATE_DIR, load_providers, parse_date
 from .run import RunOptions, run_providers
 
 __all__ = ["build_parser", "main"]
 
 
 def _as_date(raw: str | None) -> date | None:
-    if raw is None:
-        return None
     try:
-        year, month, day = (int(part) for part in raw.split("-"))
-        return date(year, month, day)
+        return parse_date(raw)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(
-            f"Invalid date {raw!r}; use YYYY-MM-DD"
-        ) from exc
+        raise argparse.ArgumentTypeError(str(exc)) from exc
 
 
 def build_parser() -> argparse.ArgumentParser:
