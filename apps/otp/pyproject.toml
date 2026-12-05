@@ -1,0 +1,18 @@
+[project]
+name = "otp"
+version = "0.1.0"
+requires-python = ">=3.15"
+dependencies = [
+    "providers-config",
+    "pyotp>=2.9.0",
+]
+
+[build-system]
+requires = ["uv_build>=0.9.0"]
+build-backend = "uv_build"
+
+[project.scripts]
+otp-generate = "otp.cli:main"
+
+[tool.uv.sources]
+providers-config = { workspace = true }

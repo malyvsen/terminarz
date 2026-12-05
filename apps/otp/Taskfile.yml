@@ -1,0 +1,15 @@
+version: "3"
+
+includes:
+  python: ../../taskfiles/python.yml
+
+tasks:
+  check:
+    desc: Run all checks
+    cmds:
+      - task: python:check
+
+  generate:
+    desc: Print the current login code
+    cmds:
+      - env -u VIRTUAL_ENV uv run --no-sync otp-generate --state-dir ../../.state {{.CLI_ARGS}}
