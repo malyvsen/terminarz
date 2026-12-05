@@ -2,13 +2,13 @@ import pytest
 from sync.config import load_providers
 
 
-def _write_providers(path, body: str):
-    path.write_text(body, encoding="utf-8")
+def _write_providers(state_dir, body: str):
+    (state_dir / "providers.yml").write_text(body, encoding="utf-8")
 
 
 def test_parses_uafm_credentials(tmp_path):
     _write_providers(
-        tmp_path / "providers.yml",
+        tmp_path,
         "uafm:\n"
         "  calendar: UAFM\n"
         "  username: student1\n"
@@ -22,35 +22,22 @@ def test_parses_uafm_credentials(tmp_path):
     assert config.uafm.totp_secret == "JBSWY3DPEHPK3PXP"
 
 
-def test_missing_credentials_fail_fast(tmp_path):
-    _write_providers(tmp_path / "providers.yml", "uafm:\n  calendar: UAFM\n")
-    with pytest.raises(ValueError, match="uafm.*username"):
-        load_providers(tmp_path)
-
-
-def test_blank_credentials_fail_fast(tmp_path):
-    _write_providers(
-        tmp_path / "providers.yml",
-        'uafm:\n  username: "  "\n  password: ""\n  totp_secret: "   "\n',
-    )
-    with pytest.raises(ValueError, match="uafm"):
-        load_providers(tmp_path)
-
-
-def test_individual_keys_fail_fast(tmp_path):
+@pytest.mark.parametrize("key", ["username", "password", "totp_secret"])
+@pytest.mark.parametrize("bad_value", ["", "   "], ids=["missing", "blank"])
+def test_required_keys_fail_fast(tmp_path, key, bad_value):
     base = {"username": "student1", "password": "secret", "totp_secret": "JBSW"}
-    for missing in base:
-        section = "\n".join(
-            f"  {key}: {value}" for key, value in base.items() if key != missing
-        )
-        _write_providers(tmp_path / "providers.yml", f"uafm:\n{section}\n")
-        with pytest.raises(ValueError, match=f"uafm.*{missing}"):
-            load_providers(tmp_path)
+    section = "\n".join(
+        f"  {name}: {bad_value if name == key else value}"
+        for name, value in base.items()
+    )
+    _write_providers(tmp_path, f"uafm:\n{section}\n")
+    with pytest.raises(ValueError, match=f"uafm.*{key}"):
+        load_providers(tmp_path)
 
 
 def test_credentials_are_stripped(tmp_path):
     _write_providers(
-        tmp_path / "providers.yml",
+        tmp_path,
         "uafm:\n"
         '  username: "  student1  "\n'
         '  password: "  secret  "\n'

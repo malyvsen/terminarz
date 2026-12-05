@@ -1,6 +1,7 @@
 """UAFM collection: download the PDF export, parse it, map to events."""
 
 import logging
+from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
@@ -19,7 +20,7 @@ def collect_uafm(
     semester_end: date,
     state_dir: Path,
     uafm_config: UafmConfig,
-    fetcher=None,
+    fetcher: Callable[[date, date, Path], list[Event]] | None = None,
 ) -> list[Event]:
     if fetcher is not None:
         return fetcher(semester_start, semester_end, state_dir)
@@ -28,10 +29,12 @@ def collect_uafm(
     dest = state_dir / "downloads" / "uafm-timetable.pdf"
     dest.parent.mkdir(parents=True, exist_ok=True)
     credentials = Credentials(
-        uafm_config.username, uafm_config.password, uafm_config.totp_secret
+        username=uafm_config.username,
+        password=uafm_config.password,
+        totp_secret=uafm_config.totp_secret,
     )
     try:
-        fetch_timetable_pdf(semester_start, semester_end, dest, credentials)
+        fetch_timetable_pdf(semester_start, semester_end, dest, credentials=credentials)
     except Exception as exc:
         raise RuntimeError(f"UAFM download failed: {exc}") from exc
     try:

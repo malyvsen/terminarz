@@ -64,32 +64,13 @@ def parse_date(raw: date | str | None, label: str = "date") -> date | None:
         raise ValueError(f"Invalid {label} {raw!r}; use YYYY-MM-DD") from exc
 
 
-def _clean_credential(raw: object) -> str | None:
-    if raw is None:
-        return None
-    text = str(raw).strip()
-    return text or None
-
-
-def _clean_totp_secret(raw: object) -> str | None:
-    cleaned = _clean_credential(raw)
-    if cleaned is None:
-        return None
-    return cleaned.replace(" ", "") or None
-
-
-def _require_credential(section: dict, key: str, path: Path) -> str:
-    cleaned = _clean_credential(section.get(key))
-    if not cleaned:
+def _required_text(section: dict, key: str, path: Path, *, spaceless=False) -> str:
+    text = str(section.get(key) or "").strip()
+    if spaceless:
+        text = text.replace(" ", "")
+    if not text:
         raise ValueError(f"Invalid uafm section in {path}: {key!r} is required")
-    return cleaned
-
-
-def _require_totp_secret(section: dict, path: Path) -> str:
-    cleaned = _clean_totp_secret(section.get("totp_secret"))
-    if not cleaned:
-        raise ValueError(f"Invalid uafm section in {path}: 'totp_secret' is required")
-    return cleaned
+    return text
 
 
 def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig:
@@ -106,9 +87,9 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
         if not isinstance(section, dict):
             raise ValueError("Invalid uafm section: must be a mapping")
         uafm = UafmConfig(
-            username=_require_credential(section, "username", path),
-            password=_require_credential(section, "password", path),
-            totp_secret=_require_totp_secret(section, path),
+            username=_required_text(section, "username", path),
+            password=_required_text(section, "password", path),
+            totp_secret=_required_text(section, "totp_secret", path, spaceless=True),
             calendar=str(section.get("calendar") or "UAFM"),
             semester_start=parse_date(section.get("semester_start"), "semester_start"),
             semester_end=parse_date(section.get("semester_end"), "semester_end"),

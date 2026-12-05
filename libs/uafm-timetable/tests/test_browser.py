@@ -1,7 +1,6 @@
 from datetime import date
 from pathlib import Path
 
-import pytest
 from uafm_timetable.browser import fetch_timetable_pdf
 from uafm_timetable.credentials import Credentials
 
@@ -34,7 +33,9 @@ class FakeBrowser:
 
 
 def test_login_date_typing_download_sequence(tmp_path):
-    creds = Credentials("student1", "secret", "JBSWY3DPEHPK3PXP")
+    credentials = Credentials(
+        username="student1", password="secret", totp_secret="JBSWY3DPEHPK3PXP"
+    )
     browser = FakeBrowser()
     dest = tmp_path / "timetable.pdf"
     start = date(2026, 10, 1)
@@ -43,7 +44,7 @@ def test_login_date_typing_download_sequence(tmp_path):
         start,
         end,
         dest,
-        creds,
+        credentials,
         browser_factory=lambda: browser,
         code_generator=lambda secret: "123456",
     )
@@ -60,12 +61,3 @@ def test_login_date_typing_download_sequence(tmp_path):
     assert browser.calls[1] == ("login", "student1", "secret", "123456")
     assert browser.calls[3] == ("set_date_range", start, end)
     assert dest.exists()
-
-
-def test_missing_credentials_fail_fast(tmp_path):
-    with pytest.raises(ValueError, match="credentials"):
-        fetch_timetable_pdf(
-            date(2026, 10, 1),
-            date(2027, 1, 31),
-            tmp_path / "timetable.pdf",
-        )

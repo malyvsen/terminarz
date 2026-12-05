@@ -41,12 +41,10 @@ def fetch_timetable_pdf(
     start: date,
     end: date,
     dest: Path | str,
-    credentials: Credentials | None = None,
+    credentials: Credentials,
     browser_factory: Callable[[], Browser] | None = None,
     code_generator: Callable[[str], str] | None = None,
 ) -> Path:
-    if credentials is None:
-        raise ValueError("Missing credentials; pass Credentials with login data")
     make_browser = browser_factory or FirefoxBrowser
     code_for = code_generator or _default_code
     browser: Browser | None = None
