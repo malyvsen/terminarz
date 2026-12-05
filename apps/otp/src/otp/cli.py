@@ -7,7 +7,7 @@ from pathlib import Path
 
 from providers_config import DEFAULT_STATE_DIR, load_providers
 
-from .core import generate_code
+from .generate import generate_code
 
 __all__ = ["build_parser", "main"]
 

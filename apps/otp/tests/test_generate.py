@@ -1,16 +1,26 @@
 import pyotp
 import pytest
-from otp.cli import main
-from otp.core import generate_code
+from otp import generate_code, main
 from providers_config import ProvidersConfig, UafmConfig
+
+SECRET = "JBSWY3DPEHPK3PXP"
+
+PROVIDERS_YML = f"""\
+uafm:
+  username: student1
+  password: secret
+  totp_secret: {SECRET}
+"""
 
 
 def _config() -> ProvidersConfig:
     return ProvidersConfig(
-        uafm=UafmConfig(
-            username="student1", password="secret", totp_secret="JBSWY3DPEHPK3PXP"
-        )
+        uafm=UafmConfig(username="student1", password="secret", totp_secret=SECRET)
     )
+
+
+def _write_providers(state_dir, body: str):
+    (state_dir / "providers.yml").write_text(body, encoding="utf-8")
 
 
 class _FixedTOTP:
@@ -21,15 +31,20 @@ class _FixedTOTP:
         return "123456"
 
 
+def _fix_totp(monkeypatch: pytest.MonkeyPatch) -> dict:
+    seen: dict = {}
+    monkeypatch.setattr(pyotp, "TOTP", lambda secret: _FixedTOTP(seen, secret))
+    return seen
+
+
 def test_totp_vector():
-    assert pyotp.TOTP("JBSWY3DPEHPK3PXP").at(0) == "282760"
+    assert pyotp.TOTP(SECRET).at(0) == "282760"
 
 
 def test_generates_current_uafm_code(monkeypatch):
-    seen = {}
-    monkeypatch.setattr(pyotp, "TOTP", lambda secret: _FixedTOTP(seen, secret))
+    seen = _fix_totp(monkeypatch)
     assert generate_code("uafm", _config()) == "123456"
-    assert seen["secret"] == "JBSWY3DPEHPK3PXP"
+    assert seen["secret"] == SECRET
 
 
 def test_missing_uafm_section_fails_fast():
@@ -43,25 +58,13 @@ def test_unknown_provider_lists_supported():
 
 
 def test_cli_defaults_to_uafm(tmp_path, capsys, monkeypatch):
-    (tmp_path / "providers.yml").write_text(
-        "uafm:\n"
-        "  username: student1\n"
-        "  password: secret\n"
-        "  totp_secret: JBSWY3DPEHPK3PXP\n",
-        encoding="utf-8",
-    )
-    monkeypatch.setattr(pyotp, "TOTP", lambda secret: _FixedTOTP({}, secret))
+    _write_providers(tmp_path, PROVIDERS_YML)
+    _fix_totp(monkeypatch)
     assert main(["--state-dir", str(tmp_path)]) == 0
     assert capsys.readouterr().out.strip() == "123456"
 
 
 def test_cli_unknown_provider_fails(tmp_path, capsys):
-    (tmp_path / "providers.yml").write_text(
-        "uafm:\n"
-        "  username: student1\n"
-        "  password: secret\n"
-        "  totp_secret: JBSWY3DPEHPK3PXP\n",
-        encoding="utf-8",
-    )
+    _write_providers(tmp_path, PROVIDERS_YML)
     assert main(["nope", "--state-dir", str(tmp_path)]) == 1
     assert "uafm" in capsys.readouterr().err
