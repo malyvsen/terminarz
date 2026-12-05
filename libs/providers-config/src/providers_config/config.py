@@ -9,6 +9,7 @@ DEFAULT_STATE_DIR = Path(".state")
 PROVIDERS_FILENAME = "providers.yml"
 
 __all__ = [
+    "DEFAULT_STATE_DIR",
     "CmujConfig",
     "ProvidersConfig",
     "UafmConfig",
