@@ -26,23 +26,11 @@ def _as_date(value: date | datetime | None) -> date:
 
 def resolve_semester_window(
     today: date | datetime | None = None,
-    semester_start: date | None = None,
-    semester_end: date | None = None,
 ) -> tuple[datetime, datetime]:
     """Resolve whole-day [start, end) window in Europe/Warsaw."""
 
     today_date = _as_date(today)
-
-    rule_start, rule_end = _rule_window(today_date)
-    start_date = semester_start if semester_start is not None else rule_start
-    end_date = semester_end if semester_end is not None else rule_end
-    if semester_start is not None and semester_end is None and end_date < start_date:
-        end_date = start_date
-    if semester_end is not None and semester_start is None and start_date > end_date:
-        start_date = end_date
-
-    if end_date < start_date:
-        raise ValueError("semester end is before semester start")
+    start_date, end_date = _rule_window(today_date)
     return (start_of_day(start_date), start_of_day(end_date + timedelta(days=1)))
 
 

@@ -16,14 +16,14 @@ __all__ = ["collect_uafm"]
 
 
 def collect_uafm(
-    semester_start: date,
-    semester_end: date,
+    start: date,
+    end: date,
     state_dir: Path,
     uafm_config: UafmConfig,
     fetcher: Callable[[date, date, Path], list[Event]] | None = None,
 ) -> list[Event]:
     if fetcher is not None:
-        return fetcher(semester_start, semester_end, state_dir)
+        return fetcher(start, end, state_dir)
     from uafm_timetable import fetch_timetable_pdf
 
     dest = state_dir / "downloads" / "uafm-timetable.pdf"
@@ -34,7 +34,7 @@ def collect_uafm(
         totp_secret=uafm_config.totp_secret,
     )
     try:
-        fetch_timetable_pdf(semester_start, semester_end, dest, credentials=credentials)
+        fetch_timetable_pdf(start, end, dest, credentials=credentials)
     except Exception as exc:
         raise RuntimeError(f"UAFM download failed: {exc}") from exc
     try:

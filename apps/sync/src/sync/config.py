@@ -1,7 +1,6 @@
 """Provider configuration from the gitignored `.state/providers.yml` file."""
 
 from dataclasses import dataclass
-from datetime import date
 from pathlib import Path
 
 import yaml
@@ -14,7 +13,6 @@ __all__ = [
     "ProvidersConfig",
     "UafmConfig",
     "load_providers",
-    "parse_date",
 ]
 
 
@@ -24,8 +22,6 @@ class UafmConfig:
     password: str
     totp_secret: str
     calendar: str = "UAFM"
-    semester_start: date | None = None
-    semester_end: date | None = None
 
 
 @dataclass(frozen=True)
@@ -48,19 +44,6 @@ class ProvidersConfig:
         if self.cmuj is not None:
             found.append("cmuj")
         return found
-
-
-def parse_date(raw: date | str | None, label: str = "date") -> date | None:
-    if raw is None:
-        return None
-    if isinstance(raw, date):
-        return raw
-    text = str(raw).strip()
-    try:
-        year, month, day = (int(part) for part in text.split("-"))
-        return date(year, month, day)
-    except ValueError as exc:
-        raise ValueError(f"Invalid {label} {raw!r}; use YYYY-MM-DD") from exc
 
 
 def _required_text(section: dict, key: str, path: Path, *, spaceless=False) -> str:
@@ -90,8 +73,6 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             password=_required_text(section, "password", path),
             totp_secret=_required_text(section, "totp_secret", path, spaceless=True),
             calendar=str(section.get("calendar") or "UAFM"),
-            semester_start=parse_date(section.get("semester_start"), "semester_start"),
-            semester_end=parse_date(section.get("semester_end"), "semester_end"),
         )
     if "cmuj" in raw and raw["cmuj"] is not None:
         section = raw["cmuj"]

@@ -24,8 +24,6 @@ class RunOptions:
     providers: tuple[str, ...] | None = None
     dry_run: bool = False
     calendar_id: str | None = None
-    semester_start: date | None = None
-    semester_end: date | None = None
     state_dir: Path = Path(".state")
     now: datetime | None = None
 
@@ -39,16 +37,8 @@ class _Collected:
     prune_filter: Callable[[dict], bool] | None = None
 
 
-def _window(
-    today: datetime,
-    explicit_start: date | None,
-    explicit_end: date | None,
-    config_start: date | None,
-    config_end: date | None,
-) -> tuple[datetime, datetime]:
-    start = explicit_start or config_start
-    end = explicit_end or config_end
-    return resolve_semester_window(today, start, end)
+def _window(today: datetime) -> tuple[datetime, datetime]:
+    return resolve_semester_window(today)
 
 
 def _prune_to_dates(dates: frozenset[date]) -> Callable[[dict], bool]:
@@ -105,13 +95,7 @@ def run_providers(
     for provider in selected:
         if provider == "uafm":
             assert config.uafm is not None
-            window = _window(
-                moment,
-                options.semester_start,
-                options.semester_end,
-                config.uafm.semester_start,
-                config.uafm.semester_end,
-            )
+            window = _window(moment)
             events = collect_uafm(
                 window[0].date(),
                 (window[1] - timedelta(days=1)).date(),
@@ -124,9 +108,7 @@ def run_providers(
             )
         elif provider == "cmuj":
             assert config.cmuj is not None
-            window = _window(
-                moment, options.semester_start, options.semester_end, None, None
-            )
+            window = _window(moment)
             collection = collect_cmuj(
                 config.cmuj.year,
                 config.cmuj.group,

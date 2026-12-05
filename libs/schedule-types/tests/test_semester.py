@@ -5,8 +5,8 @@ from schedule_types import ensure_aware, resolve_semester_window, to_warsaw
 from schedule_types.time import WARSAW
 
 
-def window_dates(today, **kwargs):
-    start, end_exclusive = resolve_semester_window(today, **kwargs)
+def window_dates(today):
+    start, end_exclusive = resolve_semester_window(today)
     assert start.tzinfo is not None
     assert end_exclusive.tzinfo is not None
     end_inclusive = (end_exclusive - __import__("datetime").timedelta(days=1)).date()
@@ -31,27 +31,6 @@ def window_dates(today, **kwargs):
 )
 def test_semester_boundaries(today, expected):
     assert window_dates(today) == expected
-
-
-def test_explicit_range_wins():
-    start, end_exclusive = resolve_semester_window(
-        date(2027, 2, 15),
-        semester_start=date(2027, 1, 5),
-        semester_end=date(2027, 1, 10),
-    )
-    assert start.date() == date(2027, 1, 5)
-    assert (end_exclusive - __import__("datetime").timedelta(days=1)).date() == date(
-        2027, 1, 10
-    )
-
-
-def test_explicit_range_reversed_rejected():
-    with pytest.raises(ValueError):
-        resolve_semester_window(
-            date(2026, 12, 2),
-            semester_start=date(2027, 1, 10),
-            semester_end=date(2027, 1, 5),
-        )
 
 
 def test_naive_datetime_rejected():
