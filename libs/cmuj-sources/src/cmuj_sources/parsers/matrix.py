@@ -139,10 +139,6 @@ def _moment(day, clock: tuple[int, int]) -> datetime:
     return datetime(day.year, day.month, day.day, clock[0], clock[1], tzinfo=WARSAW)
 
 
-def _cell_moments(weeks: TeachingWeeks, system: str, week: int):
-    return weeks.dates_for(system, week)
-
-
 def _grid_tables(page):
     try:
         return page.find_tables() or []
@@ -390,7 +386,7 @@ def _morning_blocks(
                 subject = _resolve(text, colors, abbrevs, entry, fill)
                 if subject is None:
                     continue
-                for day in _cell_moments(weeks, "five_day", best_week):
+                for day in weeks.dates_for("five_day", best_week):
                     events.append(
                         Event(
                             provider="cmuj",
@@ -456,7 +452,7 @@ def _session_tables(page, entry, weeks, wanted, dean, colors, abbrevs) -> list[E
                 merged.update(entry.subject_codes)
                 subject = merged.get(abbrev, abbrev)
                 for week in range(band[0], band[1] + 1):
-                    for day in _cell_moments(weeks, "five_day", week):
+                    for day in weeks.dates_for("five_day", week):
                         if day.weekday() != day_no:
                             continue
                         events.append(
@@ -507,7 +503,7 @@ def _lecture_tables(page, entry, weeks, wanted) -> list[Event]:
                 abbrev = " ".join((texts[row_index][col + 1] or "").split())
                 if not abbrev:
                     continue
-                for day in _cell_moments(weeks, "five_day", week):
+                for day in weeks.dates_for("five_day", week):
                     if day.weekday() != 0:
                         continue
                     events.append(
