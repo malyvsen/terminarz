@@ -1,13 +1,4 @@
-"""Interna parsing: half-week unit grids collapsed by quoted subgroup.
-
-Real files are dean-group grids: a title row (`SEMESTR ZIMOWY` or
-`SEMESTR LETNI`), a header row of roman-numeral teaching weeks, a date-range
-row, a `1-2`/`3-4` half row, then data rows keyed by dean group, exercise
-group, and sub-subgroup. Roman weeks map onto the four-day teaching-week
-table (winter semester from week 1, summer semester offset by 18); each half
-selects two of the four teaching dates. Unit cells carry footnote prefixes
-like `1.` which are stripped before catalog code resolution.
-"""
+"""Parse interna PDFs (dean-group grids)."""
 
 import logging
 import re

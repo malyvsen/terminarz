@@ -1,4 +1,4 @@
-"""Semester window resolver for the October-January / March-June rule."""
+"""Semester window resolver."""
 
 from datetime import date, datetime, timedelta
 
@@ -29,14 +29,7 @@ def resolve_semester_window(
     semester_start: date | None = None,
     semester_end: date | None = None,
 ) -> tuple[datetime, datetime]:
-    """Resolve whole-day [start, end) window in Europe/Warsaw.
-
-    February forwards to the upcoming summer starting 1 March, July through
-    September forward to the upcoming winter starting 1 October, otherwise
-    the window starts today and runs to the end of the enclosing period.
-    Explicit bounds always win. Returns start-inclusive midnight and
-    end-exclusive next-day midnight.
-    """
+    """Resolve whole-day [start, end) window in Europe/Warsaw."""
 
     today_date = _as_date(today)
 

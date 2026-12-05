@@ -1,10 +1,4 @@
-"""Chirurgia parsing: date-explicit block tables keyed by dean group.
-
-Real files hold one grid per teaching block: rows of teaching-week numbers,
-roman months, weekday names, and day numbers, followed by subject rows whose
-cells name the dean group present on that day. `Dni pracy własnej`
-(own-work days) rows never produce events.
-"""
+"""Parse chirurgia PDFs (date-explicit block tables)."""
 
 import logging
 from datetime import datetime

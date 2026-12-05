@@ -1,12 +1,4 @@
-"""Rotation-matrix extraction: color fills and vertical text via the file legend.
-
-The morning grid carries almost no text: every rotation cell is a bare color
-fill resolved through the legend table on the same page. Session, holiday,
-and elective columns carry vertical text which pdfplumber orders bottom to
-top, so vertical-origin cells are repaired by full-string reversal.
-Afternoon sessions and Monday e-learning lectures are horizontal text tables
-parsed separately.
-"""
+"""Extract the IV-rok rotation-matrix PDF (colors resolve via its legend)."""
 
 import logging
 import re

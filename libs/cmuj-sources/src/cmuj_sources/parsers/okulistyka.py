@@ -1,14 +1,4 @@
-"""Okulistyka parsing: station rotations plus shared seminar fan-out.
-
-Real schedule documents hold one table per dean group, each preceded by a
-`Grupa N` paragraph. The header row carries day columns (`2.10` plus weekday
-and annotation lines); the first column names stations. Data cells either
-name a sub-subgroup plus supervisor (`1` + `Dr Strzałka`, mapped to lettered
-groups `A`/`B`/`C`) or hold dean-wide day events (`ZAJĘCIA WPROWADZAJĄCE`,
-`ZALICZENIE ĆWICZEŃ`); `SEMINARIA (N)` cells are scoped to that sub-subgroup.
-Seminaria documents hold one two-column table per dean group with explicit
-dates, times, and topics.
-"""
+"""Parse okulistyka DOCX schedules."""
 
 import logging
 import re

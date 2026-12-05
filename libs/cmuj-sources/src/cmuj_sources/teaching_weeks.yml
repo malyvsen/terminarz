@@ -1,8 +1,4 @@
-# Teaching-week definitions for 2026/2027, transcribed from the cyclic Kalendarz PDFs.
-# five_day weeks match the IV-rok matrix header (1-15, then 20-34 across the
-# winter session gap); four_day weeks run 1-18 for the winter semester (Oct-Jan)
-# and 19-36 for the summer semester (Feb-Jun), four teaching dates each.
-# The XVIII bands list extra session-adjacent days; only the first four count.
+# Teaching weeks for 2026/2027 from the cyclic Kalendarz PDFs.
 academic_year: "2026/2027"
 weeks:
   - system: five_day

@@ -1,6 +1,6 @@
 version: "3"
 
-# uv warns when VIRTUAL_ENV points at another project; drop it so uv targets this one.
+# See taskfiles/python.yml for why VIRTUAL_ENV is dropped.
 tasks:
   init:
     desc: Set up the development environment

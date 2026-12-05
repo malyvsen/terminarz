@@ -1,14 +1,4 @@
-"""Neurology schedule parsing: date rows with per-subgroup instructor columns.
-
-Real workbooks carry a header row with the year, a `Miejsce` location
-column, and one column per subgroup (for example `8A`). Data rows hold the
-date (carried down through merged cells), the time range, the class kind,
-and the location, followed by one instructor cell per subgroup. A non-empty
-instructor cell marks attendance for that subgroup. Workbooks with two
-side-by-side blocks (for example WL1/WL2 direct sends) are handled by
-treating every contiguous subgroup run as a block with its own kind and
-location columns to its left.
-"""
+"""Parse neurology Rozpis workbooks."""
 
 import re
 from datetime import datetime
