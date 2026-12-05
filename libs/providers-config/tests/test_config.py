@@ -1,5 +1,5 @@
 import pytest
-from sync.config import load_providers
+from providers_config import load_providers
 
 
 def _write_providers(state_dir, body: str):

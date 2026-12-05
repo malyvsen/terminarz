@@ -10,6 +10,7 @@ resolution-markers = [
 members = [
     "cmuj-sources",
     "gcal-sink",
+    "providers-config",
     "schedule-types",
     "sync",
     "terminarz",
@@ -583,6 +584,17 @@ wheels = [
 ]
 
 [[package]]
+name = "providers-config"
+version = "0.1.0"
+source = { editable = "libs/providers-config" }
+dependencies = [
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "pyyaml", specifier = ">=6.0.0" }]
+
+[[package]]
 name = "pyasn1"
 version = "0.6.5"
 source = { registry = "https://pypi.org/simple" }
@@ -858,7 +870,7 @@ source = { editable = "apps/sync" }
 dependencies = [
     { name = "cmuj-sources" },
     { name = "gcal-sink" },
-    { name = "pyyaml" },
+    { name = "providers-config" },
     { name = "schedule-types" },
     { name = "uafm-timetable" },
 ]
@@ -867,7 +879,7 @@ dependencies = [
 requires-dist = [
     { name = "cmuj-sources", editable = "libs/cmuj-sources" },
     { name = "gcal-sink", editable = "libs/gcal-sink" },
-    { name = "pyyaml", specifier = ">=6.0.0" },
+    { name = "providers-config", editable = "libs/providers-config" },
     { name = "schedule-types", editable = "libs/schedule-types" },
     { name = "uafm-timetable", editable = "libs/uafm-timetable" },
 ]

@@ -5,7 +5,7 @@ requires-python = ">=3.15"
 dependencies = [
     "cmuj-sources",
     "gcal-sink",
-    "pyyaml>=6.0.0",
+    "providers-config",
     "schedule-types",
     "uafm-timetable",
 ]
@@ -20,5 +20,6 @@ run = "sync.cli:main"
 [tool.uv.sources]
 cmuj-sources = { workspace = true }
 gcal-sink = { workspace = true }
+providers-config = { workspace = true }
 schedule-types = { workspace = true }
 uafm-timetable = { workspace = true }

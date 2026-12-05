@@ -8,10 +8,10 @@ from pathlib import Path
 
 from cmuj_sources import Catalog, CatalogEntry, TeachingWeeks
 from gcal_sink import SyncResult, sync_events
+from providers_config import ProvidersConfig
 from schedule_types import Event, ensure_aware, now_warsaw, resolve_semester_window
 
 from .cmuj_flow import collect_cmuj
-from .config import ProvidersConfig
 from .uafm_flow import collect_uafm
 
 logger = logging.getLogger(__name__)

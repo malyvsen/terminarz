@@ -5,10 +5,9 @@ from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 
+from providers_config import UafmConfig
 from schedule_types import Event
 from uafm_timetable import Credentials, parse_pdf_tables, rows_to_events
-
-from .config import UafmConfig
 
 logger = logging.getLogger(__name__)
 

@@ -5,7 +5,8 @@ import logging
 import sys
 from pathlib import Path
 
-from .config import DEFAULT_STATE_DIR, load_providers
+from providers_config import DEFAULT_STATE_DIR, load_providers
+
 from .run import RunOptions, run_providers
 
 __all__ = ["build_parser", "main"]

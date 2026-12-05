@@ -3,8 +3,8 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from cmuj_sources import Catalog, CatalogEntry, Kind, get_catalog
-from sync import RunOptions, load_providers, run_providers
-from sync.config import CmujConfig, ProvidersConfig, UafmConfig
+from providers_config import CmujConfig, ProvidersConfig, UafmConfig, load_providers
+from sync import RunOptions, run_providers
 
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=ZoneInfo("Europe/Warsaw"))
 
