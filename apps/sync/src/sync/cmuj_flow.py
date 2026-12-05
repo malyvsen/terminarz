@@ -10,7 +10,7 @@ from cmuj_sources import (
     Catalog,
     TeachingWeeks,
     get_catalog,
-    load_weeks,
+    get_weeks,
     parse_source_file,
     suppress_placeholders,
 )
@@ -68,7 +68,7 @@ def collect_cmuj(
     from cmuj_sources import fetch
 
     resolved = catalog if catalog is not None else get_catalog()
-    weeks = load_weeks()
+    weeks = get_weeks()
     selected = resolved.current_for_group(year, group)
     if not selected:
         known_groups = sorted(

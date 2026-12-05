@@ -26,7 +26,13 @@ from .parsers import (
     suppress_placeholders,
     weekday_number,
 )
-from .weeks import TeachingWeeks, UnknownWeekError, load_weeks
+from .weeks import (
+    WEEKS,
+    TeachingWeeks,
+    UnknownWeekError,
+    WeekEntry,
+    get_weeks,
+)
 
 __all__ = [
     "CATALOG",
@@ -36,14 +42,16 @@ __all__ = [
     "TeachingWeeks",
     "UnknownWeekError",
     "UnsafePathError",
+    "WEEKS",
+    "WeekEntry",
     "covers",
     "dean_number",
     "extract_matrix_events",
     "fetch",
     "get_catalog",
+    "get_weeks",
     "is_skip_text",
     "Kind",
-    "load_weeks",
     "parse_chirurgia_pdf",
     "parse_chirurgia_tables",
     "parse_interna_pdf",

@@ -5,8 +5,8 @@ from cmuj_sources import (
     covers,
     dean_number,
     extract_matrix_events,
+    get_weeks,
     is_skip_text,
-    load_weeks,
     parse_chirurgia_pdf,
     parse_chirurgia_tables,
     parse_interna_pdf,
@@ -39,7 +39,7 @@ from reportlab.platypus import (
 from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
-WEEKS = load_weeks()
+WEEKS = get_weeks()
 NOW = datetime(2026, 9, 1, 12, 0, tzinfo=WARSAW)
 
 
