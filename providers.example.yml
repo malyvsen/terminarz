@@ -4,8 +4,7 @@ uafm:
   calendar: UAFM
   # semester_start: "2026-10-01"
   # semester_end: "2027-01-31"
-  # Dziekanat login, kept here in `.state/providers.yml` (gitignored),
-  # never in the environment.
+  # Dziekanat login; never in the environment.
   # username: ""
   # password: ""
   # totp_secret: ""

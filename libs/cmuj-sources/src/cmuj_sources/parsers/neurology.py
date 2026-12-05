@@ -1,4 +1,4 @@
-"""Parse neurology Rozpis workbooks."""
+"""Parse neurology Rozpis workbooks (a non-empty instructor cell marks attendance)."""
 
 import re
 from datetime import datetime

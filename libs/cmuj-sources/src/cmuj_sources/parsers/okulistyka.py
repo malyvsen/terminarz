@@ -1,4 +1,4 @@
-"""Parse okulistyka DOCX schedules."""
+"""Parse okulistyka DOCX schedules (each table follows its `Grupa N` paragraph)."""
 
 import logging
 import re
@@ -76,8 +76,7 @@ def _body_tables(doc: DocxDocument) -> list[tuple[str | None, Table]]:
 def _wanted_letter(subgroup: str | None) -> str | None:
     if not subgroup:
         return None
-    dean, exercise, unit = parse_subgroup(subgroup)
-    _ = dean
+    _, exercise, unit = parse_subgroup(subgroup)
     return SUB_LETTERS.get(unit or exercise, unit or exercise)
 
 

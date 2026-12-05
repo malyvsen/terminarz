@@ -54,7 +54,7 @@ def parse_interna_pdf(
     weeks: TeachingWeeks,
     system: str = "four_day",
 ) -> list[dict]:
-    """Extract unit blocks from a real interna grid PDF."""
+    """Extract unit blocks from an interna grid PDF."""
 
     import pdfplumber
 
