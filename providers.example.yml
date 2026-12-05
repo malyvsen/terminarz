@@ -12,8 +12,11 @@ uafm:
   # October-January / March-June rule applies.
   # semester_start: "2026-10-01"
   # semester_end: "2027-01-31"
-  # Login is read from the environment, never from this file:
-  # UAFM_USERNAME, UAFM_PASSWORD, UAFM_TOTP_SECRET.
+  # Dziekanat login, kept here in `.state/providers.yml` (gitignored),
+  # never in the environment.
+  # username: ""
+  # password: ""
+  # totp_secret: ""
 
 cmuj:
   # Target Google Calendar name. Defaults to `CMUJ`.

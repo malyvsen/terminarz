@@ -23,6 +23,9 @@ class UafmConfig:
     calendar: str = "UAFM"
     semester_start: date | None = None
     semester_end: date | None = None
+    username: str | None = None
+    password: str | None = None
+    totp_secret: str | None = None
 
 
 @dataclass(frozen=True)
@@ -61,6 +64,20 @@ def parse_date(raw: date | str | None, label: str = "date") -> date | None:
         raise ValueError(f"Invalid {label} {raw!r}; use YYYY-MM-DD") from exc
 
 
+def _clean_credential(raw: object) -> str | None:
+    if raw is None:
+        return None
+    text = str(raw).strip()
+    return text or None
+
+
+def _clean_totp_secret(raw: object) -> str | None:
+    cleaned = _clean_credential(raw)
+    if cleaned is None:
+        return None
+    return cleaned.replace(" ", "") or None
+
+
 def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig:
     path = Path(state_dir) / PROVIDERS_FILENAME
     if not path.exists():
@@ -78,6 +95,9 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             calendar=str(section.get("calendar") or "UAFM"),
             semester_start=parse_date(section.get("semester_start"), "semester_start"),
             semester_end=parse_date(section.get("semester_end"), "semester_end"),
+            username=_clean_credential(section.get("username")),
+            password=_clean_credential(section.get("password")),
+            totp_secret=_clean_totp_secret(section.get("totp_secret")),
         )
     if "cmuj" in raw and raw["cmuj"] is not None:
         section = raw["cmuj"]
