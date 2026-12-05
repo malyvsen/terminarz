@@ -1,10 +1,7 @@
 # See README.md. Copy to `.state/providers.yml` via `task init`.
 
 uafm:
-  # Target Google Calendar name. Defaults to `UAFM`.
   calendar: UAFM
-  # Optional explicit semester window (YYYY-MM-DD). When omitted, the
-  # October-January / March-June rule applies.
   # semester_start: "2026-10-01"
   # semester_end: "2027-01-31"
   # Dziekanat login, kept here in `.state/providers.yml` (gitignored),
@@ -14,15 +11,9 @@ uafm:
   # totp_secret: ""
 
 cmuj:
-  # Target Google Calendar name. Defaults to `CMUJ`.
   calendar: CMUJ
-  # Study year as printed in the catalog (for example `IV`).
   year: "IV"
-  # Dean group (for example `8` for interna/chirurgia/okulistyka,
-  # `8B` for neurology clusters).
   group: "8"
-  # Optional subgroup for interna half-week grids. Quote it: `"8.2"` selects
-  # one exercise unit, `"8.2.1"` selects a single sub-subgroup.
+  # Quote to keep as string; narrows to one exercise unit.
   # subgroup: "8.2"
-  # Optional catalog path. Defaults to the checked-in catalog.
   # catalog: "libs/cmuj-sources/src/cmuj_sources/catalog.yml"
