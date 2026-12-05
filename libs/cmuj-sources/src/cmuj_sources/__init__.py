@@ -1,6 +1,6 @@
 """CMUJ department source catalog and parsers."""
 
-from .catalog import CATALOG, Catalog, CatalogEntry, Kind, get_catalog
+from .catalog import CATALOG, Catalog, CatalogEntry, Kind, TeachingSystem, get_catalog
 from .downloading import (
     MissingLocalFileError,
     UnsafePathError,
@@ -28,6 +28,7 @@ from .parsers import (
 )
 from .weeks import (
     WEEKS,
+    System,
     TeachingWeeks,
     UnknownWeekError,
     WeekEntry,
@@ -38,7 +39,10 @@ __all__ = [
     "CATALOG",
     "Catalog",
     "CatalogEntry",
+    "Kind",
     "MissingLocalFileError",
+    "System",
+    "TeachingSystem",
     "TeachingWeeks",
     "UnknownWeekError",
     "UnsafePathError",
@@ -51,7 +55,6 @@ __all__ = [
     "get_catalog",
     "get_weeks",
     "is_skip_text",
-    "Kind",
     "parse_chirurgia_pdf",
     "parse_chirurgia_tables",
     "parse_interna_pdf",

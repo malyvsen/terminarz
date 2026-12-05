@@ -9,7 +9,7 @@ from schedule_types.time import WARSAW
 
 from ..catalog import CatalogEntry
 from ..groups import parse_subgroup
-from ..weeks import TeachingWeeks
+from ..weeks import System, TeachingWeeks
 
 logger = logging.getLogger(__name__)
 
@@ -52,7 +52,7 @@ def parse_interna_pdf(
     pdf_path: str,
     entry: CatalogEntry,
     weeks: TeachingWeeks,
-    system: str = "four_day",
+    system: System = "four_day",
 ) -> list[dict]:
     """Extract unit blocks from an interna grid PDF."""
 

@@ -2,7 +2,7 @@
 
 import re
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Literal, get_args
 
 Kind = Literal[
     "master-index",
@@ -16,18 +16,8 @@ Kind = Literal[
 ]
 TeachingSystem = Literal["four_day"]
 
-KINDS = frozenset(
-    {
-        "master-index",
-        "rotation-matrix",
-        "neurology-rozpis",
-        "interna",
-        "chirurgia",
-        "okulistyka",
-        "okulistyka-seminaria",
-        "kalendarz",
-    }
-)
+_KINDS = frozenset(get_args(Kind))
+_TEACHING_SYSTEMS = frozenset(get_args(TeachingSystem))
 ACADEMIC_YEAR_RE = re.compile(r"^\d{4}/\d{4}$")
 
 __all__ = [
@@ -76,7 +66,7 @@ class CatalogEntry:
         if not self.url:
             raise ValueError(f"Entry {self.key}: missing url")
         _validate_url(self.url, self.key)
-        if self.kind not in KINDS:
+        if self.kind not in _KINDS:
             raise ValueError(f"Entry {self.key}: unknown kind {self.kind!r}")
         if not ACADEMIC_YEAR_RE.match(self.academic_year):
             raise ValueError(
@@ -84,7 +74,10 @@ class CatalogEntry:
             )
         if len(set(self.groups)) != len(self.groups):
             raise ValueError(f"duplicate groups in {list(self.groups)!r}")
-        if self.teaching_system is not None and self.teaching_system != "four_day":
+        if (
+            self.teaching_system is not None
+            and self.teaching_system not in _TEACHING_SYSTEMS
+        ):
             raise ValueError(
                 f"Entry {self.key}: unknown teaching system {self.teaching_system!r}"
             )

@@ -2,11 +2,11 @@
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Literal
+from typing import Literal, get_args
 
 System = Literal["five_day", "four_day"]
 
-SYSTEMS = frozenset({"five_day", "four_day"})
+_SYSTEMS = frozenset(get_args(System))
 
 __all__ = [
     "System",
@@ -29,7 +29,7 @@ class WeekEntry:
     dates: tuple[date, ...]
 
     def __post_init__(self) -> None:
-        if self.system not in SYSTEMS:
+        if self.system not in _SYSTEMS:
             raise ValueError(f"Unknown system {self.system!r}")
         if not self.dates:
             raise ValueError(f"Week {self.system} {self.week} has no dates")
@@ -43,10 +43,8 @@ class TeachingWeeks:
     def __post_init__(self) -> None:
         if not self.academic_year:
             raise ValueError("Teaching weeks are missing academic_year")
-        seen: set[tuple[str, int]] = set()
+        seen: set[tuple[System, int]] = set()
         for entry in self.entries:
-            if not entry.dates:
-                raise ValueError(f"Week {entry.system} {entry.week} has no dates")
             key = (entry.system, entry.week)
             if key in seen:
                 raise ValueError(
@@ -54,7 +52,7 @@ class TeachingWeeks:
                 )
             seen.add(key)
 
-    def dates_for(self, system: str, week: int) -> tuple[date, ...]:
+    def dates_for(self, system: System, week: int) -> tuple[date, ...]:
         for entry in self.entries:
             if entry.system == system and entry.week == week:
                 return entry.dates

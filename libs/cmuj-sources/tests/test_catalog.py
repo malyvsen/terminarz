@@ -1,8 +1,7 @@
 from typing import cast
 
 import pytest
-from cmuj_sources import Catalog, CatalogEntry, get_catalog
-from cmuj_sources.catalog import Kind
+from cmuj_sources import Catalog, CatalogEntry, Kind, get_catalog
 
 
 def _entry(
@@ -47,8 +46,9 @@ def test_hardcoded_catalog_has_all_entries():
     }
 
 
-def test_hardcoded_catalog_current_for_group():
-    entries = get_catalog().current_for_group("IV", "11A")
+def test_current_for_group_skips_index_and_calendar():
+    catalog = get_catalog()
+    entries = catalog.current_for_group("IV", "11A")
     kinds = {entry.kind for entry in entries}
     assert "neurology-rozpis" in kinds
     assert "master-index" not in kinds
@@ -84,12 +84,3 @@ def test_file_url_escaping_rejected():
         _entry(url="file:data/../secret.xlsx")
     with pytest.raises(ValueError, match="data/"):
         _entry(url="file:/etc/passwd")
-
-
-def test_current_for_group_skips_index_and_calendar():
-    catalog = get_catalog()
-    entries = catalog.current_for_group("IV", "11A")
-    kinds = {entry.kind for entry in entries}
-    assert "master-index" not in kinds
-    assert "kalendarz" not in kinds
-    assert "neurology-rozpis" in kinds

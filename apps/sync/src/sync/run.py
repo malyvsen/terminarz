@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
-from cmuj_sources import Catalog
+from cmuj_sources import Catalog, CatalogEntry, TeachingWeeks
 from gcal_sink import SyncResult, sync_events
 from schedule_types import Event, ensure_aware, now_warsaw, resolve_semester_window
 
@@ -35,10 +35,6 @@ class _Collected:
     window_start: datetime
     window_end: datetime
     prune_filter: Callable[[dict], bool] | None = None
-
-
-def _window(today: datetime) -> tuple[datetime, datetime]:
-    return resolve_semester_window(today)
 
 
 def _prune_to_dates(dates: frozenset[date]) -> Callable[[dict], bool]:
@@ -76,9 +72,12 @@ def run_providers(
     config: ProvidersConfig,
     options: RunOptions,
     service_factory: Callable[[Path], object] | None = None,
-    uafm_fetcher=None,
-    cmuj_fetcher=None,
-    cmuj_parser=None,
+    uafm_fetcher: Callable[[date, date, Path], list[Event]] | None = None,
+    cmuj_fetcher: Callable[[CatalogEntry], Path] | None = None,
+    cmuj_parser: Callable[
+        [str, CatalogEntry, TeachingWeeks, str, str | None, datetime], list[Event]
+    ]
+    | None = None,
     cmuj_catalog: Catalog | None = None,
 ) -> dict[str, SyncResult]:
     selected = list(options.providers) if options.providers else config.ids()
@@ -90,31 +89,30 @@ def run_providers(
                 + ", ".join(known)
             )
     moment = ensure_aware(options.now) if options.now is not None else now_warsaw()
+    window_start, window_end = resolve_semester_window(moment)
 
     collected: dict[str, _Collected] = {}
     for provider in selected:
         if provider == "uafm":
             assert config.uafm is not None
-            window = _window(moment)
             events = collect_uafm(
-                window[0].date(),
-                (window[1] - timedelta(days=1)).date(),
+                window_start.date(),
+                (window_end - timedelta(days=1)).date(),
                 options.state_dir,
                 config.uafm,
                 fetcher=uafm_fetcher,
             )
             collected[provider] = _Collected(
-                config.uafm.calendar, events, window[0], window[1]
+                config.uafm.calendar, events, window_start, window_end
             )
         elif provider == "cmuj":
             assert config.cmuj is not None
-            window = _window(moment)
             collection = collect_cmuj(
                 config.cmuj.year,
                 config.cmuj.group,
                 config.cmuj.subgroup,
-                window[0],
-                window[1],
+                window_start,
+                window_end,
                 moment,
                 options.state_dir,
                 catalog=cmuj_catalog,
@@ -124,8 +122,8 @@ def run_providers(
             collected[provider] = _Collected(
                 config.cmuj.calendar,
                 collection.events,
-                window[0],
-                window[1],
+                window_start,
+                window_end,
                 _prune_to_dates(frozenset(collection.covered_dates)),
             )
         else:

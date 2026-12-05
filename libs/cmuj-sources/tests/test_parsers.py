@@ -2,6 +2,8 @@ from datetime import date, datetime
 
 import pytest
 from cmuj_sources import (
+    CatalogEntry,
+    Kind,
     covers,
     dean_number,
     extract_matrix_events,
@@ -23,7 +25,6 @@ from cmuj_sources import (
     suppress_placeholders,
     weekday_number,
 )
-from cmuj_sources.catalog import CatalogEntry, Kind
 from docx import Document
 from openpyxl import Workbook
 from reportlab.lib import colors

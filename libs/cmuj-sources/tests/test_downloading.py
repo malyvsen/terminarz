@@ -1,8 +1,7 @@
 import urllib.request
 
 import pytest
-from cmuj_sources import MissingLocalFileError, fetch, quote_url
-from cmuj_sources.catalog import CatalogEntry
+from cmuj_sources import CatalogEntry, MissingLocalFileError, fetch, quote_url
 
 
 def _entry(

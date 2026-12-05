@@ -2,8 +2,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import pytest
-from cmuj_sources import Catalog, CatalogEntry, get_catalog
-from cmuj_sources.catalog import Kind
+from cmuj_sources import Catalog, CatalogEntry, Kind, get_catalog
 from sync import RunOptions, load_providers, run_providers
 from sync.config import CmujConfig, ProvidersConfig, UafmConfig
 
@@ -114,10 +113,6 @@ def _catalog_entry(
     )
 
 
-def _fixture_catalog(*entries: CatalogEntry) -> Catalog:
-    return Catalog(entries=tuple(entries))
-
-
 def test_missing_providers_file(tmp_path):
     with pytest.raises(FileNotFoundError, match="providers.yml"):
         load_providers(tmp_path / "missing")
@@ -151,7 +146,7 @@ def test_unknown_group_lists_known_groups(tmp_path):
 
 
 def test_relevant_failure_aborts_before_write(tmp_path):
-    catalog = _fixture_catalog(_catalog_entry("rel"))
+    catalog = Catalog(entries=(_catalog_entry("rel"),))
     config = ProvidersConfig(cmuj=CmujConfig(year="IV", group="8B"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
     service = FakeService()
@@ -173,9 +168,11 @@ def test_relevant_failure_aborts_before_write(tmp_path):
 def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
     import logging
 
-    catalog = _fixture_catalog(
-        _catalog_entry("good", groups=("8B",)),
-        _catalog_entry("old", academic="2024/2025", groups=("8B",)),
+    catalog = Catalog(
+        entries=(
+            _catalog_entry("good", groups=("8B",)),
+            _catalog_entry("old", academic="2024/2025", groups=("8B",)),
+        )
     )
     config = ProvidersConfig(cmuj=CmujConfig(year="IV", group="8B"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
@@ -231,7 +228,7 @@ def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
 
 
 def test_dry_run_performs_no_writes(tmp_path):
-    catalog = _fixture_catalog(_catalog_entry("rel"))
+    catalog = Catalog(entries=(_catalog_entry("rel"),))
     config = ProvidersConfig(cmuj=CmujConfig(year="IV", group="8B"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW, dry_run=True)
     service = FakeService()
