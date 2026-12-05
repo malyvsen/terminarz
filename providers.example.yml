@@ -1,9 +1,4 @@
-# Copy to `.state/providers.yml` (run `task init`; missing file is created
-# automatically). Everything under `.state/` is gitignored: OAuth client,
-# token, downloads, and this config.
-#
-# Each top-level key is a provider ID synced by `run`. Omit a provider to
-# skip it; `run --provider ID` selects a subset.
+# See README.md. Copy to `.state/providers.yml` via `task init`.
 
 uafm:
   # Target Google Calendar name. Defaults to `UAFM`.
