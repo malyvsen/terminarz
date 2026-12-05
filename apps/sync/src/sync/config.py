@@ -34,7 +34,6 @@ class CmujConfig:
     group: str = "8"
     calendar: str = "CMUJ"
     subgroup: str | None = None
-    catalog: str | None = None
 
 
 @dataclass(frozen=True)
@@ -105,6 +104,5 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             group=str(section.get("group")),
             calendar=str(section.get("calendar") or "CMUJ"),
             subgroup=str(section["subgroup"]) if section.get("subgroup") else None,
-            catalog=str(section["catalog"]) if section.get("catalog") else None,
         )
     return ProvidersConfig(uafm=uafm, cmuj=cmuj)

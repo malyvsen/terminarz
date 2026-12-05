@@ -7,8 +7,9 @@ from datetime import date, datetime
 from pathlib import Path
 
 from cmuj_sources import (
+    Catalog,
     TeachingWeeks,
-    load_catalog,
+    get_catalog,
     load_weeks,
     parse_source_file,
     suppress_placeholders,
@@ -57,7 +58,7 @@ def collect_cmuj(
     now: datetime,
     state_dir: Path,
     repo_root: Path | None = None,
-    catalog_path: str | None = None,
+    catalog: Catalog | None = None,
     fetch_fn: Callable[[CatalogEntry], Path] | None = None,
     parse_fn: Callable[
         [str, CatalogEntry, TeachingWeeks, str, str | None, datetime], list[Event]
@@ -66,20 +67,20 @@ def collect_cmuj(
 ) -> CmujCollection:
     from cmuj_sources import fetch
 
-    catalog = load_catalog(catalog_path) if catalog_path else load_catalog()
+    resolved = catalog if catalog is not None else get_catalog()
     weeks = load_weeks()
-    selected = catalog.current_for_group(year, group)
+    selected = resolved.current_for_group(year, group)
     if not selected:
         known_groups = sorted(
             {
                 item
-                for entry in catalog.entries
+                for entry in resolved.entries
                 if entry.current
                 for item in entry.groups
             }
         )
         known_years = sorted(
-            {entry.year for entry in catalog.entries if entry.current and entry.year}
+            {entry.year for entry in resolved.entries if entry.current and entry.year}
         )
         raise ValueError(
             f"Unknown group {group!r} for year {year!r}; "

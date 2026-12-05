@@ -1,9 +1,9 @@
 from datetime import datetime
-from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pytest
-import yaml
+from cmuj_sources import Catalog, CatalogEntry, get_catalog
+from cmuj_sources.catalog import Kind
 from sync import RunOptions, load_providers, run_providers
 from sync.config import CmujConfig, ProvidersConfig, UafmConfig
 
@@ -96,22 +96,26 @@ class FakeService:
         ]
 
 
-def _write_catalog(path: Path, sources: list[dict]) -> str:
-    path.write_text(yaml.safe_dump({"sources": sources}), encoding="utf-8")
-    return str(path)
+def _catalog_entry(
+    key: str,
+    academic: str = "2026/2027",
+    groups: tuple[str, ...] = ("8B",),
+    kind: Kind = "neurology-rozpis",
+) -> CatalogEntry:
+    return CatalogEntry(
+        key=key,
+        url="https://example.test/file.xlsx",
+        kind=kind,
+        academic_year=academic,
+        year="IV",
+        subject="Neurologia",
+        current=True,
+        groups=groups,
+    )
 
 
-def _source(key, academic="2026/2027", groups=("8B",), kind="neurology-rozpis"):
-    return {
-        "key": key,
-        "url": "https://example.test/file.xlsx",
-        "kind": kind,
-        "academic_year": academic,
-        "year": "IV",
-        "subject": "Neurologia",
-        "current": True,
-        "groups": list(groups),
-    }
+def _fixture_catalog(*entries: CatalogEntry) -> Catalog:
+    return Catalog(entries=tuple(entries))
 
 
 def test_missing_providers_file(tmp_path):
@@ -121,8 +125,8 @@ def test_missing_providers_file(tmp_path):
 
 def test_invalid_providers_file(tmp_path):
     path = tmp_path / "providers.yml"
-    path.write_text("uafm: [unclosed\n", encoding="utf-8")
-    with pytest.raises(yaml.YAMLError):
+    path.write_text("[]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="mapping"):
         load_providers(tmp_path)
 
 
@@ -134,11 +138,7 @@ def test_unknown_provider_error(tmp_path):
 
 
 def test_unknown_group_lists_known_groups(tmp_path):
-    catalog = tmp_path / "catalog.yml"
-    _write_catalog(catalog, [_source("a", groups=["1"])])
-    config = ProvidersConfig(
-        cmuj=CmujConfig(year="IV", group="99", catalog=str(catalog))
-    )
+    config = ProvidersConfig(cmuj=CmujConfig(year="I", group="99"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
     with pytest.raises(ValueError, match="known groups"):
         run_providers(
@@ -146,15 +146,13 @@ def test_unknown_group_lists_known_groups(tmp_path):
             options,
             service_factory=lambda d: FakeService(),
             cmuj_fetcher=lambda entry: tmp_path / "f.xlsx",
+            cmuj_catalog=get_catalog(),
         )
 
 
 def test_relevant_failure_aborts_before_write(tmp_path):
-    catalog = tmp_path / "catalog.yml"
-    _write_catalog(catalog, [_source("rel")])
-    config = ProvidersConfig(
-        cmuj=CmujConfig(year="IV", group="8B", catalog=str(catalog))
-    )
+    catalog = _fixture_catalog(_catalog_entry("rel"))
+    config = ProvidersConfig(cmuj=CmujConfig(year="IV", group="8B"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
     service = FakeService()
 
@@ -167,6 +165,7 @@ def test_relevant_failure_aborts_before_write(tmp_path):
             options,
             service_factory=lambda d: service,
             cmuj_fetcher=_fail,
+            cmuj_catalog=catalog,
         )
     assert service.writes == 0
 
@@ -174,17 +173,11 @@ def test_relevant_failure_aborts_before_write(tmp_path):
 def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
     import logging
 
-    catalog = tmp_path / "catalog.yml"
-    _write_catalog(
-        catalog,
-        [
-            _source("good", groups=["8B"]),
-            _source("old", academic="2024/2025", groups=["8B"]),
-        ],
+    catalog = _fixture_catalog(
+        _catalog_entry("good", groups=("8B",)),
+        _catalog_entry("old", academic="2024/2025", groups=("8B",)),
     )
-    config = ProvidersConfig(
-        cmuj=CmujConfig(year="IV", group="8B", catalog=str(catalog))
-    )
+    config = ProvidersConfig(cmuj=CmujConfig(year="IV", group="8B"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
     service = FakeService()
 
@@ -207,6 +200,7 @@ def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
             service_factory=lambda d: service,
             cmuj_fetcher=_fetch,
             cmuj_parser=_parse,
+            cmuj_catalog=catalog,
         )
     assert any("old" in record.message for record in caplog.records)
     assert results["cmuj"].inserted == 1
@@ -228,6 +222,7 @@ def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
         service_factory=lambda d: service,
         cmuj_fetcher=_fetch,
         cmuj_parser=_parse,
+        cmuj_catalog=catalog,
     )
     assert again["cmuj"].deleted == 1
     remaining = {item["id"] for item in service.events[calendar_id]}
@@ -236,11 +231,8 @@ def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
 
 
 def test_dry_run_performs_no_writes(tmp_path):
-    catalog = tmp_path / "catalog.yml"
-    _write_catalog(catalog, [_source("rel")])
-    config = ProvidersConfig(
-        cmuj=CmujConfig(year="IV", group="8B", catalog=str(catalog))
-    )
+    catalog = _fixture_catalog(_catalog_entry("rel"))
+    config = ProvidersConfig(cmuj=CmujConfig(year="IV", group="8B"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW, dry_run=True)
     service = FakeService()
     results = run_providers(
@@ -249,6 +241,7 @@ def test_dry_run_performs_no_writes(tmp_path):
         service_factory=lambda d: service,
         cmuj_fetcher=lambda entry: tmp_path / "f.xlsx",
         cmuj_parser=lambda *a, **k: [_event()],
+        cmuj_catalog=catalog,
     )
     assert results["cmuj"].inserted == 1
     assert service.writes == 0

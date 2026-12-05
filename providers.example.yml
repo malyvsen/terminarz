@@ -15,4 +15,3 @@ cmuj:
   group: "8"
   # Quote to keep as string; narrows to one exercise unit.
   # subgroup: "8.2"
-  # catalog: "libs/cmuj-sources/src/cmuj_sources/catalog.yml"

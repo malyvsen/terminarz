@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
+from cmuj_sources import Catalog
 from gcal_sink import SyncResult, sync_events
 from schedule_types import Event, ensure_aware, now_warsaw, resolve_semester_window
 
@@ -88,6 +89,7 @@ def run_providers(
     uafm_fetcher=None,
     cmuj_fetcher=None,
     cmuj_parser=None,
+    cmuj_catalog: Catalog | None = None,
 ) -> dict[str, SyncResult]:
     selected = list(options.providers) if options.providers else config.ids()
     known = config.ids()
@@ -133,7 +135,7 @@ def run_providers(
                 window[1],
                 moment,
                 options.state_dir,
-                catalog_path=config.cmuj.catalog,
+                catalog=cmuj_catalog,
                 fetch_fn=cmuj_fetcher,
                 parse_fn=cmuj_parser,
             )
