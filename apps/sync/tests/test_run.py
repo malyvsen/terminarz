@@ -10,6 +10,12 @@ from sync.config import CmujConfig, ProvidersConfig, UafmConfig
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=ZoneInfo("Europe/Warsaw"))
 
 
+def _uafm_config() -> UafmConfig:
+    return UafmConfig(
+        username="student1", password="secret", totp_secret="JBSWY3DPEHPK3PXP"
+    )
+
+
 def _event(
     title="E1",
     day="2026-12-02",
@@ -121,7 +127,7 @@ def test_invalid_providers_file(tmp_path):
 
 
 def test_unknown_provider_error(tmp_path):
-    config = ProvidersConfig(uafm=UafmConfig())
+    config = ProvidersConfig(uafm=_uafm_config())
     options = RunOptions(providers=("nope",), state_dir=tmp_path, now=NOW)
     with pytest.raises(ValueError, match="uafm"):
         run_providers(config, options, service_factory=lambda d: FakeService())
@@ -249,7 +255,7 @@ def test_dry_run_performs_no_writes(tmp_path):
 
 
 def test_uafm_failure_aborts(tmp_path):
-    config = ProvidersConfig(uafm=UafmConfig())
+    config = ProvidersConfig(uafm=_uafm_config())
     options = RunOptions(providers=("uafm",), state_dir=tmp_path, now=NOW)
     service = FakeService()
 

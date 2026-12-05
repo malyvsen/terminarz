@@ -1,8 +1,9 @@
 from datetime import date
 from pathlib import Path
 
+import pytest
 from uafm_timetable.browser import fetch_timetable_pdf
-from uafm_timetable.credentials import load_credentials
+from uafm_timetable.credentials import Credentials
 
 
 class FakeBrowser:
@@ -33,13 +34,7 @@ class FakeBrowser:
 
 
 def test_login_date_typing_download_sequence(tmp_path):
-    creds = load_credentials(
-        {
-            "UAFM_USERNAME": "student1",
-            "UAFM_PASSWORD": "secret",
-            "UAFM_TOTP_SECRET": "JBSWY3DPEHPK3PXP",
-        }
-    )
+    creds = Credentials("student1", "secret", "JBSWY3DPEHPK3PXP")
     browser = FakeBrowser()
     dest = tmp_path / "timetable.pdf"
     start = date(2026, 10, 1)
@@ -48,8 +43,8 @@ def test_login_date_typing_download_sequence(tmp_path):
         start,
         end,
         dest,
+        creds,
         browser_factory=lambda: browser,
-        credentials=creds,
         code_generator=lambda secret: "123456",
     )
     kinds = [call[0] for call in browser.calls]
@@ -67,12 +62,10 @@ def test_login_date_typing_download_sequence(tmp_path):
     assert dest.exists()
 
 
-def test_missing_credentials_fail_fast():
-    import pytest
-
-    with pytest.raises(ValueError, match="UAFM_USERNAME"):
-        load_credentials({"UAFM_PASSWORD": "x", "UAFM_TOTP_SECRET": "y"})
-    with pytest.raises(ValueError, match="UAFM_PASSWORD"):
-        load_credentials({"UAFM_USERNAME": "x", "UAFM_TOTP_SECRET": "y"})
-    with pytest.raises(ValueError, match="UAFM_TOTP_SECRET"):
-        load_credentials({"UAFM_USERNAME": "x", "UAFM_PASSWORD": "y"})
+def test_missing_credentials_fail_fast(tmp_path):
+    with pytest.raises(ValueError, match="credentials"):
+        fetch_timetable_pdf(
+            date(2026, 10, 1),
+            date(2027, 1, 31),
+            tmp_path / "timetable.pdf",
+        )

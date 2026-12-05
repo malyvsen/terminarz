@@ -6,7 +6,7 @@ from datetime import date
 from pathlib import Path
 from typing import Protocol
 
-from .credentials import Credentials, load_credentials
+from .credentials import Credentials
 
 logger = logging.getLogger(__name__)
 
@@ -41,11 +41,12 @@ def fetch_timetable_pdf(
     start: date,
     end: date,
     dest: Path | str,
-    browser_factory: Callable[[], Browser] | None = None,
     credentials: Credentials | None = None,
+    browser_factory: Callable[[], Browser] | None = None,
     code_generator: Callable[[str], str] | None = None,
 ) -> Path:
-    creds = credentials or load_credentials()
+    if credentials is None:
+        raise ValueError("Missing credentials; pass Credentials with login data")
     make_browser = browser_factory or FirefoxBrowser
     code_for = code_generator or _default_code
     browser: Browser | None = None
@@ -53,9 +54,9 @@ def fetch_timetable_pdf(
         browser = make_browser()
         logger.info("Opening dziekanat login")
         browser.open_login()
-        code = code_for(creds.totp_secret)
-        logger.info("Logging in as %s", creds.username)
-        browser.login(creds.username, creds.password, code)
+        code = code_for(credentials.totp_secret)
+        logger.info("Logging in as %s", credentials.username)
+        browser.login(credentials.username, credentials.password, code)
         logger.info("Opening class-schedule search")
         browser.open_schedule_search()
         logger.info("Setting date range %s to %s", start.isoformat(), end.isoformat())

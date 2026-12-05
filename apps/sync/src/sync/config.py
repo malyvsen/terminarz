@@ -20,12 +20,12 @@ __all__ = [
 
 @dataclass(frozen=True)
 class UafmConfig:
+    username: str
+    password: str
+    totp_secret: str
     calendar: str = "UAFM"
     semester_start: date | None = None
     semester_end: date | None = None
-    username: str | None = None
-    password: str | None = None
-    totp_secret: str | None = None
 
 
 @dataclass(frozen=True)
@@ -78,6 +78,20 @@ def _clean_totp_secret(raw: object) -> str | None:
     return cleaned.replace(" ", "") or None
 
 
+def _require_credential(section: dict, key: str, path: Path) -> str:
+    cleaned = _clean_credential(section.get(key))
+    if not cleaned:
+        raise ValueError(f"Invalid uafm section in {path}: {key!r} is required")
+    return cleaned
+
+
+def _require_totp_secret(section: dict, path: Path) -> str:
+    cleaned = _clean_totp_secret(section.get("totp_secret"))
+    if not cleaned:
+        raise ValueError(f"Invalid uafm section in {path}: 'totp_secret' is required")
+    return cleaned
+
+
 def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig:
     path = Path(state_dir) / PROVIDERS_FILENAME
     if not path.exists():
@@ -92,12 +106,12 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
         if not isinstance(section, dict):
             raise ValueError("Invalid uafm section: must be a mapping")
         uafm = UafmConfig(
+            username=_require_credential(section, "username", path),
+            password=_require_credential(section, "password", path),
+            totp_secret=_require_totp_secret(section, path),
             calendar=str(section.get("calendar") or "UAFM"),
             semester_start=parse_date(section.get("semester_start"), "semester_start"),
             semester_end=parse_date(section.get("semester_end"), "semester_end"),
-            username=_clean_credential(section.get("username")),
-            password=_clean_credential(section.get("password")),
-            totp_secret=_clean_totp_secret(section.get("totp_secret")),
         )
     if "cmuj" in raw and raw["cmuj"] is not None:
         section = raw["cmuj"]

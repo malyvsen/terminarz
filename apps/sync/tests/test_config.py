@@ -1,3 +1,4 @@
+import pytest
 from sync.config import load_providers
 
 
@@ -21,25 +22,30 @@ def test_parses_uafm_credentials(tmp_path):
     assert config.uafm.totp_secret == "JBSWY3DPEHPK3PXP"
 
 
-def test_missing_credentials_parse_as_none(tmp_path):
+def test_missing_credentials_fail_fast(tmp_path):
     _write_providers(tmp_path / "providers.yml", "uafm:\n  calendar: UAFM\n")
-    config = load_providers(tmp_path)
-    assert config.uafm is not None
-    assert config.uafm.username is None
-    assert config.uafm.password is None
-    assert config.uafm.totp_secret is None
+    with pytest.raises(ValueError, match="uafm.*username"):
+        load_providers(tmp_path)
 
 
-def test_blank_credentials_parse_as_missing(tmp_path):
+def test_blank_credentials_fail_fast(tmp_path):
     _write_providers(
         tmp_path / "providers.yml",
         'uafm:\n  username: "  "\n  password: ""\n  totp_secret: "   "\n',
     )
-    config = load_providers(tmp_path)
-    assert config.uafm is not None
-    assert config.uafm.username is None
-    assert config.uafm.password is None
-    assert config.uafm.totp_secret is None
+    with pytest.raises(ValueError, match="uafm"):
+        load_providers(tmp_path)
+
+
+def test_individual_keys_fail_fast(tmp_path):
+    base = {"username": "student1", "password": "secret", "totp_secret": "JBSW"}
+    for missing in base:
+        section = "\n".join(
+            f"  {key}: {value}" for key, value in base.items() if key != missing
+        )
+        _write_providers(tmp_path / "providers.yml", f"uafm:\n{section}\n")
+        with pytest.raises(ValueError, match=f"uafm.*{missing}"):
+            load_providers(tmp_path)
 
 
 def test_credentials_are_stripped(tmp_path):

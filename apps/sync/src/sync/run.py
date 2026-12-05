@@ -114,6 +114,7 @@ def run_providers(
                 window[0].date(),
                 (window[1] - timedelta(days=1)).date(),
                 options.state_dir,
+                config.uafm,
                 fetcher=uafm_fetcher,
             )
             collected[provider] = _Collected(
