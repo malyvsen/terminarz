@@ -23,7 +23,7 @@ from cmuj_sources import (
     suppress_placeholders,
     weekday_number,
 )
-from cmuj_sources.catalog import CatalogEntry
+from cmuj_sources.catalog import CatalogEntry, Kind
 from docx import Document
 from openpyxl import Workbook
 from reportlab.lib import colors
@@ -44,7 +44,7 @@ NOW = datetime(2026, 9, 1, 12, 0, tzinfo=WARSAW)
 
 
 def _entry(
-    kind: str = "rotation-matrix",
+    kind: Kind = "rotation-matrix",
     subject: str = "Neurologia",
     subject_codes: dict[str, str] | None = None,
     groups: tuple[str, ...] = ("8B",),

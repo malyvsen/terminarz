@@ -1,7 +1,7 @@
 import urllib.request
 
 import pytest
-from cmuj_sources import MissingLocalFileError, UnsafePathError, fetch, quote_url
+from cmuj_sources import MissingLocalFileError, fetch, quote_url
 from cmuj_sources.catalog import CatalogEntry
 
 
@@ -38,17 +38,13 @@ def test_missing_local_file_reports_groups(tmp_path):
 
 
 def test_escaping_local_path_rejected(tmp_path):
-    repo = tmp_path / "repo"
-    (repo / "data").mkdir(parents=True)
-    entry = _entry(url="file:data/../secret.xlsx")
-    with pytest.raises(UnsafePathError):
-        fetch(entry, tmp_path / "cache", repo)
+    with pytest.raises(ValueError, match="escapes"):
+        _entry(url="file:data/../secret.xlsx")
 
 
 def test_absolute_local_path_rejected(tmp_path):
-    entry = _entry(url="file:/etc/passwd")
-    with pytest.raises(UnsafePathError):
-        fetch(entry, tmp_path / "cache", tmp_path)
+    with pytest.raises(ValueError, match="data/"):
+        _entry(url="file:/etc/passwd")
 
 
 def test_remote_download_uses_cache(tmp_path, monkeypatch):

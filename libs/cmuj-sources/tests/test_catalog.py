@@ -1,6 +1,36 @@
 import pytest
 import yaml
-from cmuj_sources import load_catalog
+from cmuj_sources import get_catalog, load_catalog
+
+
+def test_hardcoded_catalog_has_all_entries():
+    catalog = get_catalog()
+    assert len(catalog.entries) == 15
+    assert {entry.key for entry in catalog.entries} == {
+        "master-index",
+        "year-IV-2026-2027",
+        "neurology-rozpis-wl-8-11",
+        "neurology-rozpis-wl-1-2",
+        "interna-iv-sem1",
+        "interna-iv-sem2",
+        "chirurgia-iv",
+        "okulistyka-iv-harmonogram",
+        "okulistyka-iv-seminaria",
+        "kalendarz-2026-2027-5day",
+        "kalendarz-2026-2027-4day",
+        "kalendarz-2026-2027-cyclic-5day",
+        "kalendarz-2026-2027-cyclic-4day",
+        "kalendarz-2026-2027-vi-al",
+        "kalendarz-2026-2027-vi-mz",
+    }
+
+
+def test_hardcoded_catalog_current_for_group():
+    entries = get_catalog().current_for_group("IV", "11A")
+    kinds = {entry.kind for entry in entries}
+    assert "neurology-rozpis" in kinds
+    assert "master-index" not in kinds
+    assert "kalendarz" not in kinds
 
 
 def _write_catalog(tmp_path, sources):
