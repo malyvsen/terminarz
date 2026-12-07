@@ -8,3 +8,8 @@ tasks:
     desc: Run all checks
     cmds:
       - task: python:check
+
+  run:
+    desc: Run a sync cycle
+    cmds:
+      - env -u VIRTUAL_ENV uv run --no-sync run --state-dir ../../.state {{.CLI_ARGS}}
