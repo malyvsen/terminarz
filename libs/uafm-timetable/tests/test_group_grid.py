@@ -169,8 +169,7 @@ def test_events_carry_times_location_and_grid_source():
     assert event.source.table == "grid"
     assert event.source.row == "540260:2026-12-16"
     assert event.description == (
-        "Prowadzący: dr Kinga Kowalska\nForma zaliczenia: Zaliczenie\n"
-        "Grupy: Aktorstwo/26/WAR/C/SS"
+        "Prowadzący: dr Kinga Kowalska\nForma zaliczenia: Zaliczenie"
     )
 
 
@@ -181,11 +180,28 @@ def test_empty_form_falls_back_to_subject_kind():
     assert event.start.isoformat() == "2026-12-16T17:30:00+01:00"
     assert event.end.isoformat() == "2026-12-16T19:00:00+01:00"
     assert event.location == "bud.B B 020"
-    assert event.description == (
-        "Prowadzący: dr Kinga Piwowarska\n"
-        "Grupy: Aktorstwo/26/SS, Aktorstwo/25/SS, Aktorstwo/24/SS, "
-        "Aktorstwo/23/SS, Aktorstwo/22/SS"
+    assert event.description == "Prowadzący: dr Kinga Piwowarska"
+
+
+def test_brak_notes_map_to_empty():
+    for notes in ["Brak", " brak ", "BRAK", ""]:
+        (event,) = events_from_grid(
+            parse_grid_rows([RawGridRow(header=DEC_16, cells=_cells(notes=notes))]),
+            540260,
+        )
+        assert "Uwagi:" not in event.description
+        assert "Grupy:" not in event.description
+
+
+def test_real_notes_survive_without_grupy_line():
+    (event,) = events_from_grid(
+        parse_grid_rows(
+            [RawGridRow(header=DEC_16, cells=_cells(notes="Zajęcia odwołane"))]
+        ),
+        540260,
     )
+    assert "Uwagi: Zajęcia odwołane" in event.description
+    assert "Grupy:" not in event.description
 
 
 def test_unknown_form_fails_loud():

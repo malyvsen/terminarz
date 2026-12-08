@@ -106,10 +106,10 @@ def _event_from_row(row: GroupGridRow, group_id: int, provider: str) -> Event:
     credit = normalize_text(row.credit)
     if credit:
         description_lines.append(f"Forma zaliczenia: {credit}")
-    groups = _normalize_groups(row.groups, label)
-    if groups:
-        description_lines.append(f"Grupy: {groups}")
+    _normalize_groups(row.groups, label)
     notes = normalize_text(row.notes)
+    if notes.lower() == "brak":
+        notes = ""
     if notes:
         description_lines.append(f"Uwagi: {notes}")
     return Event(
