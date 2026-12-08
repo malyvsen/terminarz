@@ -2,7 +2,7 @@
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from pathlib import Path
 
@@ -48,6 +48,45 @@ def _is_known_future(entry: CatalogEntry, window_end: datetime) -> bool:
     except ValueError:
         return False
     return academic_start > window_end.date()
+
+
+def _trim_sem_day_starts(events: list[Event]) -> list[Event]:
+    """Start SEM-day rotations when the same-day seminar ends.
+
+    On days with both a seminar and a listed rotation the department runs
+    the seminar first inside the class window, so the rotation's overlapped
+    head is trimmed, never extended.
+    """
+
+    seminars = [
+        event
+        for event in events
+        if event.kind == "seminar" and event.subject == "Okulistyka"
+    ]
+    by_day: dict[date, list[Event]] = {}
+    for seminar in seminars:
+        by_day.setdefault(seminar.start.date(), []).append(seminar)
+    if not by_day:
+        return events
+    trimmed: list[Event] = []
+    for event in events:
+        candidate: Event | None = event
+        if event.kind in ("rotation", "clinical") and event.subject == "Okulistyka":
+            for seminar in by_day.get(event.start.date(), []):
+                if (
+                    seminar.start >= event.start
+                    and seminar.end <= event.end
+                    and seminar.end > event.start
+                ):
+                    candidate = (
+                        replace(event, start=seminar.end)
+                        if seminar.end < event.end
+                        else None
+                    )
+                    break
+        if candidate is not None:
+            trimmed.append(candidate)
+    return trimmed
 
 
 def collect_cmuj(
@@ -144,6 +183,7 @@ def collect_cmuj(
         if event.source.table == "rotation-matrix" and event.kind == "block"
     ]
     details = [event for event in events if event not in placeholders]
+    details = _trim_sem_day_starts(details)
     merged = suppress_placeholders(placeholders, details) + details
     logger.info("Collected %d CMUJ events", len(merged))
     return CmujCollection(merged, covered_dates)

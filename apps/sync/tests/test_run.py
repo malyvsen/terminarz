@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 import pytest
 from cmuj_sources import Catalog, CatalogEntry, Kind, get_catalog
 from providers_config import CmujConfig, ProvidersConfig, UafmConfig, load_providers
+from schedule_types import Event, SourceLocator
 from sync import RunOptions, run_providers
 
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=ZoneInfo("Europe/Warsaw"))
@@ -256,3 +257,69 @@ def test_uafm_failure_aborts(tmp_path):
             uafm_fetcher=_fail,
         )
     assert service.writes == 0
+
+
+def test_sem_day_rotation_starts_after_seminar(tmp_path):
+    from sync.cmuj_flow import collect_cmuj
+
+    catalog = Catalog(
+        entries=(
+            _catalog_entry("harm", kind="okulistyka"),
+            _catalog_entry("sem", kind="okulistyka-seminaria"),
+        )
+    )
+
+    def _oku_event(day, start, end, kind):
+        return Event(
+            provider="cmuj",
+            title=f"Okulistyka {kind}",
+            start=datetime(
+                int(day[:4]),
+                int(day[5:7]),
+                int(day[8:10]),
+                int(start[:2]),
+                int(start[3:5]),
+                tzinfo=NOW.tzinfo,
+            ),
+            end=datetime(
+                int(day[:4]),
+                int(day[5:7]),
+                int(day[8:10]),
+                int(end[:2]),
+                int(end[3:5]),
+                tzinfo=NOW.tzinfo,
+            ),
+            subject="Okulistyka",
+            kind=kind,
+            source=SourceLocator(url="https://example.test/x"),
+        )
+
+    def _parse(path, entry, weeks, dean_group, subgroup, now, **kwargs):
+        if entry.key == "sem":
+            return [_oku_event("2026-12-16", "08:30", "09:15", "seminar")]
+        return [
+            _oku_event("2026-12-16", "08:30", "11:45", "rotation"),
+            _oku_event("2026-12-17", "08:30", "11:45", "rotation"),
+        ]
+
+    collection = collect_cmuj(
+        "IV",
+        "8.2",
+        datetime(2026, 12, 1, tzinfo=NOW.tzinfo),
+        datetime(2027, 1, 1, tzinfo=NOW.tzinfo),
+        NOW,
+        tmp_path,
+        catalog=catalog,
+        fetch_fn=lambda entry: tmp_path / "f.docx",
+        parse_fn=_parse,
+    )
+    by_start = {(e.start.date().isoformat(), e.kind): e for e in collection.events}
+    assert by_start[("2026-12-16", "rotation")].start.isoformat() == (
+        "2026-12-16T09:15:00+01:00"
+    )
+    assert by_start[("2026-12-16", "rotation")].end.isoformat() == (
+        "2026-12-16T11:45:00+01:00"
+    )
+    assert by_start[("2026-12-17", "rotation")].start.isoformat() == (
+        "2026-12-17T08:30:00+01:00"
+    )
