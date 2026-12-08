@@ -351,6 +351,49 @@ def _oku_sem_doc(path):
     doc.save(path)
 
 
+def _oku_shift_docs(tmp_path):
+    """Harmonogram plus seminaria docs mirroring the real table-before-label shift."""
+
+    harm = Document()
+    harm.add_paragraph("Grupa 4")
+    table = harm.add_table(rows=2, cols=3)
+    table.rows[0].cells[0].text = ""
+    table.rows[0].cells[1].text = "02.10\npt\nSEM 1"
+    table.rows[0].cells[2].text = "06.10\nwt\nSEM 2"
+    table.rows[1].cells[0].text = "Ambulatorium Ogólne"
+    table.rows[1].cells[1].text = "ZAJĘCIA WPROWADZAJĄCE"
+    table.rows[1].cells[2].text = "SEMINARIA (3)"
+    harm.add_paragraph("Zajęcia odbywają się w godz. 8:30 – 11:45")
+    harm.add_paragraph("Grupa 10")
+    table = harm.add_table(rows=2, cols=2)
+    table.rows[0].cells[0].text = ""
+    table.rows[0].cells[1].text = "17.11\nwt\nSEM 1"
+    table.rows[1].cells[0].text = "Ambulatorium Ogólne"
+    table.rows[1].cells[1].text = "3\nDr Who"
+    harm.add_paragraph("Zajęcia odbywają się w godz. 8:30 – 11:45")
+    harm_path = tmp_path / "harm.docx"
+    harm.save(harm_path)
+
+    sem = Document()
+    table = sem.add_table(rows=3, cols=2)
+    table.rows[0].cells[0].text = "Data seminarium"
+    table.rows[0].cells[1].text = "Tytuł"
+    table.rows[1].cells[0].text = "02.10.2026\n8:30 – 9:15"
+    table.rows[1].cells[1].text = "Intro seminar"
+    table.rows[2].cells[0].text = "06.10.2026\n8:30 – 9:15"
+    table.rows[2].cells[1].text = "Drugs seminar"
+    sem.add_paragraph("Grupa 4")
+    table = sem.add_table(rows=2, cols=2)
+    table.rows[0].cells[0].text = "Data seminarium"
+    table.rows[0].cells[1].text = "Tytuł"
+    table.rows[1].cells[0].text = "17.11.2026\n8:30 – 9:15"
+    table.rows[1].cells[1].text = "Basics seminar"
+    sem.add_paragraph("Grupa 10")
+    sem_path = tmp_path / "shift-sem.docx"
+    sem.save(sem_path)
+    return (harm_path, sem_path)
+
+
 def test_okulistyka_real_shape(tmp_path):
     entry = _entry(kind="okulistyka", subject="Okulistyka", groups=("8",))
     path = tmp_path / "oku.docx"
@@ -430,6 +473,30 @@ def test_okulistyka_whole_group_day_collapses(tmp_path):
     assert len(events) == 1
     assert events[0].start == datetime(2026, 12, 15, 8, 30, tzinfo=WARSAW)
     assert events[0].end == datetime(2026, 12, 15, 11, 45, tzinfo=WARSAW)
+
+
+def test_okulistyka_seminaria_sem_date_attribution(tmp_path, caplog):
+    import logging
+
+    harm_path, sem_path = _oku_shift_docs(tmp_path)
+    entry = _entry(
+        kind="okulistyka-seminaria", subject="Okulistyka", groups=("4", "10")
+    )
+    with caplog.at_level(logging.WARNING):
+        four = parse_okulistyka_seminaria(
+            str(sem_path), entry, "4", harmonogram_path=str(harm_path)
+        )
+        ten = parse_okulistyka_seminaria(
+            str(sem_path), entry, "10", harmonogram_path=str(harm_path)
+        )
+    assert {event.start.date().isoformat() for event in four} == {
+        "2026-10-02",
+        "2026-10-06",
+    }
+    assert len(ten) == 1
+    assert ten[0].start == datetime(2026, 11, 17, 8, 30, tzinfo=WARSAW)
+    assert len(four) + len(ten) == 3
+    assert any("SEM-date" in record.message for record in caplog.records)
 
 
 def test_group_matching_boundaries():

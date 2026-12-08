@@ -41,6 +41,7 @@ def parse_source_file(
     subgroup: str,
     now: datetime,
     tables: list[dict[str, Any]] | None = None,
+    okulistyka_harmonogram_path: str | None = None,
 ) -> list[Event]:
     ensure_aware(now)
     if entry.kind == "rotation-matrix":
@@ -66,7 +67,9 @@ def parse_source_file(
     elif entry.kind == "okulistyka":
         events = parse_okulistyka_document(path, entry, dean_group, subgroup)
     elif entry.kind == "okulistyka-seminaria":
-        events = parse_okulistyka_seminaria(path, entry, dean_group)
+        events = parse_okulistyka_seminaria(
+            path, entry, dean_group, harmonogram_path=okulistyka_harmonogram_path
+        )
     else:
         raise ValueError(f"Kind {entry.kind} never parses into events")
     upcoming = [event for event in events if event.end > now]

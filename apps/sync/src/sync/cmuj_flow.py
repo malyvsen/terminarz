@@ -9,7 +9,6 @@ from pathlib import Path
 from cmuj_sources import (
     Catalog,
     CatalogEntry,
-    TeachingWeeks,
     fetch,
     get_catalog,
     get_weeks,
@@ -61,10 +60,7 @@ def collect_cmuj(
     repo_root: Path | None = None,
     catalog: Catalog | None = None,
     fetch_fn: Callable[[CatalogEntry], Path] | None = None,
-    parse_fn: Callable[
-        [str, CatalogEntry, TeachingWeeks, str, str, datetime], list[Event]
-    ]
-    | None = None,
+    parse_fn: Callable[..., list[Event]] | None = None,
 ) -> CmujCollection:
     dean_group, _, _ = parse_subgroup(subgroup)
     catalog = catalog if catalog is not None else get_catalog()
@@ -91,6 +87,21 @@ def collect_cmuj(
     cache_dir = state_dir / "downloads"
     do_fetch = fetch_fn or (lambda entry: fetch(entry, cache_dir, root))
     do_parse = parse_fn or parse_source_file
+    harmonogram_entry = next(
+        (item for item in selected if item.kind == "okulistyka"), None
+    )
+    harmonogram_local: str | None = None
+    if harmonogram_entry is not None and any(
+        item.kind == "okulistyka-seminaria" for item in selected
+    ):
+        try:
+            harmonogram_local = str(do_fetch(harmonogram_entry))
+        except Exception as exc:
+            logger.warning(
+                "Seminaria will fall back to label proximity: %s prefetch failed: %s",
+                harmonogram_entry.key,
+                exc,
+            )
     events: list[Event] = []
     covered_dates: set[date] = set()
     for entry in selected:
@@ -98,14 +109,28 @@ def collect_cmuj(
             logger.info("Skipping future source %s", entry.key)
             continue
         try:
-            local = str(do_fetch(entry))
+            if harmonogram_entry is not None and entry.key == harmonogram_entry.key:
+                local = harmonogram_local or str(do_fetch(entry))
+            else:
+                local = str(do_fetch(entry))
         except Exception as exc:
             if _is_known_past(entry, window_start):
                 logger.warning("Skipping past source %s: %s", entry.key, exc)
                 continue
             raise RuntimeError(f"CMUJ fetch failed for {entry.key}: {exc}") from exc
         try:
-            parsed = do_parse(local, entry, weeks, dean_group, subgroup, now)
+            if entry.kind == "okulistyka-seminaria" and harmonogram_local is not None:
+                parsed = do_parse(
+                    local,
+                    entry,
+                    weeks,
+                    dean_group,
+                    subgroup,
+                    now,
+                    okulistyka_harmonogram_path=harmonogram_local,
+                )
+            else:
+                parsed = do_parse(local, entry, weeks, dean_group, subgroup, now)
         except Exception as exc:
             if _is_known_past(entry, window_start):
                 logger.warning("Skipping past source %s: %s", entry.key, exc)
