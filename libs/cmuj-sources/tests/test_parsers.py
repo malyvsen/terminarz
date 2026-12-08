@@ -376,6 +376,13 @@ def test_okulistyka_real_shape(tmp_path):
     assert late[0].start == datetime(2026, 12, 22, 8, 15, tzinfo=WARSAW)
     assert late[0].end == datetime(2026, 12, 22, 11, 45, tzinfo=WARSAW)
 
+    sem_entry = _entry(kind="okulistyka-seminaria", groups=("8", "9"))
+    sem_path = tmp_path / "sem.docx"
+    _oku_sem_doc(sem_path)
+    seminars = parse_okulistyka_seminaria(str(sem_path), sem_entry, "8")
+    assert len(seminars) == 1
+    assert seminars[0].start == datetime(2026, 10, 2, 8, 30, tzinfo=WARSAW)
+
 
 def test_okulistyka_missing_hours_falls_back(tmp_path, caplog):
     import logging
@@ -398,12 +405,31 @@ def test_okulistyka_missing_hours_falls_back(tmp_path, caplog):
     assert events[0].end == datetime(2026, 12, 22, 11, 45, tzinfo=WARSAW)
     assert any("hours" in record.message for record in caplog.records)
 
-    sem_entry = _entry(kind="okulistyka-seminaria", groups=("8", "9"))
-    sem_path = tmp_path / "sem.docx"
-    _oku_sem_doc(sem_path)
-    seminars = parse_okulistyka_seminaria(str(sem_path), sem_entry, "8")
-    assert len(seminars) == 1
-    assert seminars[0].start == datetime(2026, 10, 2, 8, 30, tzinfo=WARSAW)
+
+def test_okulistyka_whole_group_day_collapses(tmp_path):
+    doc = Document()
+    doc.add_paragraph("Grupa 8")
+    table = doc.add_table(rows=5, cols=2)
+    table.rows[0].cells[0].text = ""
+    table.rows[0].cells[1].text = "15.12\nwt"
+    stations = (
+        "Ambulatorium Ogólne",
+        "Zajęcia z opiekunem grupy",
+        "Poradnia Neurookulistyki i Leczenia Zeza",
+        "Oddział Kliniczny i Sala Operacyjna",
+    )
+    for row_index, station in enumerate(stations, start=1):
+        table.rows[row_index].cells[0].text = station
+        table.rows[row_index].cells[1].text = "ZAJĘCIA WPROWADZAJĄCE"
+    doc.add_paragraph("Zajęcia odbywają się w godz. 8:30 – 11:45")
+    path = tmp_path / "oku-intro.docx"
+    doc.save(path)
+    events = parse_okulistyka_document(
+        str(path), _entry(kind="okulistyka", subject="Okulistyka"), "8", "8.2"
+    )
+    assert len(events) == 1
+    assert events[0].start == datetime(2026, 12, 15, 8, 30, tzinfo=WARSAW)
+    assert events[0].end == datetime(2026, 12, 15, 11, 45, tzinfo=WARSAW)
 
 
 def test_group_matching_boundaries():

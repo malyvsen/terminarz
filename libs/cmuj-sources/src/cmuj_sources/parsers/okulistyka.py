@@ -232,8 +232,16 @@ def parse_okulistyka_document(
                             + (f", station {station}" if station else ""),
                         )
                     )
-    logger.info("Extracted %d okulistyka events", len(events))
-    return events
+    deduped: list[Event] = []
+    seen: set[tuple[datetime, datetime, str]] = set()
+    for event in events:
+        key = (event.start, event.end, event.title)
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(event)
+    logger.info("Extracted %d okulistyka events", len(deduped))
+    return deduped
 
 
 def _parse_clock(raw: str) -> tuple[str, str]:
