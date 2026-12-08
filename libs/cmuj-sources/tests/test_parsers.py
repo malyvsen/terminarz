@@ -143,16 +143,18 @@ def test_matrix_synthetic_pdf(tmp_path):
     assert sessions and all(e.subject == "Ebm Subject" for e in sessions)
     assert all(e.start.weekday() == 2 for e in sessions)
     lectures = [e for e in events if e.kind == "lecture"]
-    assert all(e.start.weekday() == 0 for e in lectures)
-    monday_w1 = next(d for d in WEEKS.dates_for("five_day", 1) if d.weekday() == 0)
-    assert any(e.subject == "Neu" and e.start.date() == monday_w1 for e in lectures)
-    monday_w20 = next(d for d in WEEKS.dates_for("five_day", 20) if d.weekday() == 0)
-    monday_w21 = next(d for d in WEEKS.dates_for("five_day", 21) if d.weekday() == 0)
-    monday_w22 = next(d for d in WEEKS.dates_for("five_day", 22) if d.weekday() == 0)
+    assert lectures and all(e.start.weekday() == 0 for e in lectures)
     by_date = {e.start.date(): e.subject for e in lectures}
-    assert by_date.get(monday_w20) == "Neu"
-    assert monday_w21 not in by_date
-    assert by_date.get(monday_w22) == "2xLAR"
+
+    def _monday(week: int):
+        return next(
+            day for day in WEEKS.dates_for("five_day", week) if day.weekday() == 0
+        )
+
+    assert by_date.get(_monday(1)) == "Neu"
+    assert by_date.get(_monday(20)) == "Neu"
+    assert _monday(21) not in by_date
+    assert by_date.get(_monday(22)) == "2xLAR"
 
 
 def _neuro_book(path):

@@ -471,31 +471,6 @@ def _session_tables(page, entry, weeks, wanted, colors, abbrevs) -> list[Event]:
 
 
 def _lecture_tables(page, entry, weeks) -> list[Event]:
-    def _events_for(week: int, abbrev: str, row_index: int) -> list[Event]:
-        found: list[Event] = []
-        for day in weeks.dates_for("five_day", week):
-            if day.weekday() != 0:
-                continue
-            found.append(
-                Event(
-                    provider="cmuj",
-                    title=abbrev,
-                    start=_moment(day, LECTURE_START),
-                    end=_moment(day, LECTURE_END),
-                    subject=abbrev,
-                    kind="lecture",
-                    source=SourceLocator(
-                        url=entry.url,
-                        page=0,
-                        table="rotation-matrix-lecture",
-                        row=row_index,
-                    ),
-                    location="",
-                    description=f"E-learning lecture week {week}",
-                )
-            )
-        return found
-
     events: list[Event] = []
     for rows, texts in _iter_grid(page):
         if not texts or len(rows) < 2:
@@ -505,32 +480,53 @@ def _lecture_tables(page, entry, weeks) -> list[Event]:
             continue
         if "dydakt" in header[0]:
             week_numbers = [parse_week_header(cell) for cell in header[1:]]
-            for row_index in range(1, min(len(rows), len(texts))):
-                label = (
-                    ((texts[row_index][0] or "") if texts[row_index] else "")
-                    .strip()
-                    .lower()
-                )
+            labeled = True
+        elif all(parse_week_header(cell) is not None for cell in header):
+            week_numbers = [parse_week_header(cell) for cell in header]
+            labeled = False
+        else:
+            continue
+        for row_index in range(1, min(len(rows), len(texts))):
+            row = texts[row_index] or []
+            if labeled:
+                label = ((row[0] or "") if row else "").strip().lower()
                 if label not in ("pn", "pon", "poniedziałek"):
                     continue
-                for col, week in enumerate(week_numbers):
-                    if week is None or col + 1 >= len(texts[row_index]):
-                        continue
-                    abbrev = " ".join((texts[row_index][col + 1] or "").split())
-                    if not abbrev:
-                        continue
-                    events.extend(_events_for(week, abbrev, row_index))
-            continue
-        if all(parse_week_header(cell) is not None for cell in header):
-            week_numbers = [parse_week_header(cell) for cell in header]
-            assert all(week is not None for week in week_numbers)
-            for row_index in range(1, min(len(rows), len(texts))):
-                for col, week in enumerate(week_numbers):
-                    assert week is not None
-                    if col >= len(texts[row_index]):
-                        continue
-                    abbrev = " ".join((texts[row_index][col] or "").split())
-                    if not abbrev:
-                        continue
-                    events.extend(_events_for(week, abbrev, row_index))
+            for col, week in enumerate(week_numbers):
+                if week is None:
+                    continue
+                cell_index = col + 1 if labeled else col
+                if cell_index >= len(row):
+                    continue
+                abbrev = " ".join((row[cell_index] or "").split())
+                if not abbrev:
+                    continue
+                monday = next(
+                    (
+                        day
+                        for day in weeks.dates_for("five_day", week)
+                        if day.weekday() == 0
+                    ),
+                    None,
+                )
+                if monday is None:
+                    continue
+                events.append(
+                    Event(
+                        provider="cmuj",
+                        title=abbrev,
+                        start=_moment(monday, LECTURE_START),
+                        end=_moment(monday, LECTURE_END),
+                        subject=abbrev,
+                        kind="lecture",
+                        source=SourceLocator(
+                            url=entry.url,
+                            page=0,
+                            table="rotation-matrix-lecture",
+                            row=row_index,
+                        ),
+                        location="",
+                        description=f"E-learning lecture week {week}",
+                    )
+                )
     return events
