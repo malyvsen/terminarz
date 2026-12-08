@@ -16,7 +16,6 @@ members = [
     "sync",
     "terminarz",
     "uafm-timetable",
-    "uj-calendar",
 ]
 
 [[package]]
@@ -1008,21 +1007,6 @@ requires-dist = [
     { name = "pyotp", specifier = ">=2.9.0" },
     { name = "schedule-types", editable = "libs/schedule-types" },
     { name = "selenium", specifier = ">=4.0.0" },
-]
-
-[[package]]
-name = "uj-calendar"
-version = "0.1.0"
-source = { editable = "libs/uj-calendar" }
-dependencies = [
-    { name = "providers-config" },
-    { name = "schedule-types" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "providers-config", editable = "libs/providers-config" },
-    { name = "schedule-types", editable = "libs/schedule-types" },
 ]
 
 [[package]]
