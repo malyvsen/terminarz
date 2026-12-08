@@ -18,11 +18,18 @@ logger = logging.getLogger(__name__)
 __all__ = ["parse_okulistyka_document", "parse_okulistyka_seminaria"]
 
 GROUP_RE = re.compile(r"^\s*Grupa\s+(\d+)\s*$", re.IGNORECASE)
+HOURS_RE = re.compile(
+    r"godz\.\s*(\d{1,2}:\d{2})\s*[–—-]\s*(\d{1,2}:\d{2})", re.IGNORECASE
+)
 DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?")
 SUBGROUP_CELL_RE = re.compile(r"^\s*(\d+)\s*$")
 SEMINAR_SCOPE_RE = re.compile(r"\(\s*(\d+)\s*\)")
 
 NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
+
+# Per-table hours when the document omits its `Zajęcia odbywają się w godz.` line.
+FALLBACK_START = "8:30"
+FALLBACK_END = "11:45"
 
 
 def _moment(day_text: str, clock: str, first_year: int, second_year: int) -> datetime:
@@ -47,11 +54,18 @@ def _academic_years(entry: CatalogEntry) -> tuple[int, int]:
     return (first, second)
 
 
-def _body_tables(doc: DocxDocument) -> list[tuple[str | None, Table]]:
-    """Pair every body table with its preceding `Grupa N` paragraph."""
+def _body_tables(
+    doc: DocxDocument,
+) -> list[tuple[str | None, tuple[str, str] | None, Table]]:
+    """Pair every body table with its `Grupa N` label and hours line.
+
+    The department places `Zajęcia odbywają się w godz. H:MM – H:MM`
+    after its table, so each hours paragraph is attributed to the most
+    recent table that has none yet.
+    """
 
     body = doc.element.body
-    paired: list[tuple[str | None, Table]] = []
+    paired: list[tuple[str | None, tuple[str, str] | None, Table]] = []
     tables = list(doc.tables)
     table_index = 0
     current: str | None = None
@@ -64,9 +78,14 @@ def _body_tables(doc: DocxDocument) -> list[tuple[str | None, Table]]:
             match = GROUP_RE.match(text.strip())
             if match:
                 current = match.group(1)
+                continue
+            hours = HOURS_RE.search(text)
+            if hours is not None and paired and paired[-1][1] is None:
+                dean, _, table = paired[-1]
+                paired[-1] = (dean, (hours.group(1), hours.group(2)), table)
         elif tag == "tbl":
             if table_index < len(tables):
-                paired.append((current, tables[table_index]))
+                paired.append((current, None, tables[table_index]))
                 table_index += 1
     return paired
 
@@ -83,9 +102,20 @@ def parse_okulistyka_document(
     subject = entry.subject or "Okulistyka"
     document = Document(path)
     events: list[Event] = []
-    for table_index, (dean, table) in enumerate(_body_tables(document)):
+    for table_index, (dean, hours, table) in enumerate(_body_tables(document)):
         if dean is None or dean.strip() != wanted_dean:
             continue
+        if hours is None:
+            logger.warning(
+                "Missing hours line for okulistyka table %d (dean %s); using %s-%s",
+                table_index,
+                dean,
+                FALLBACK_START,
+                FALLBACK_END,
+            )
+            start_clock, end_clock = FALLBACK_START, FALLBACK_END
+        else:
+            start_clock, end_clock = hours
         if not table.rows:
             continue
         header = [cell.text.strip() for cell in table.rows[0].cells]
@@ -99,8 +129,8 @@ def parse_okulistyka_document(
                 if not DATE_RE.search(day_text):
                     continue
                 try:
-                    start = _moment(day_text, "08:00", first_year, second_year)
-                    end = _moment(day_text, "12:00", first_year, second_year)
+                    start = _moment(day_text, start_clock, first_year, second_year)
+                    end = _moment(day_text, end_clock, first_year, second_year)
                 except ValueError:
                     continue
                 lines = [
@@ -198,7 +228,7 @@ def parse_okulistyka_seminaria(
     subject = entry.subject or "Okulistyka"
     document = Document(path)
     events: list[Event] = []
-    for table_index, (dean, table) in enumerate(_body_tables(document)):
+    for table_index, (dean, _, table) in enumerate(_body_tables(document)):
         if dean is None or dean.strip() != wanted:
             continue
         if not table.rows:

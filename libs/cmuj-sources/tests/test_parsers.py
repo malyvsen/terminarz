@@ -323,6 +323,14 @@ def _oku_doc(path):
     table.rows[2].cells[0].text = "Zajęcia z opiekunem"
     table.rows[2].cells[1].text = "ZAJĘCIA WPROWADZAJĄCE"
     table.rows[2].cells[2].text = "SEMINARIA (2)"
+    doc.add_paragraph("Zajęcia odbywają się w godz. 8:30 – 11:45 w Katedrze Okulistyki")
+    doc.add_paragraph("Grupa 9")
+    table = doc.add_table(rows=2, cols=2)
+    table.rows[0].cells[0].text = ""
+    table.rows[0].cells[1].text = "22.12\nwt"
+    table.rows[1].cells[0].text = "Ambulatorium Ogólne"
+    table.rows[1].cells[1].text = "3\nDr Filemonowicz"
+    doc.add_paragraph("Zajęcia odbywają się w godz. 8:15 – 11:45")
     doc.save(path)
 
 
@@ -344,9 +352,42 @@ def test_okulistyka_real_shape(tmp_path):
     scoped = parse_okulistyka_document(str(path), entry, "8", "8.2")
     assert {e.kind for e in scoped} == {"rotation", "seminar", "clinical"}
     assert all("B" in e.title for e in scoped if e.kind == "rotation")
+    assert all(
+        (e.start.hour, e.start.minute) == (8, 30)
+        and (e.end.hour, e.end.minute) == (11, 45)
+        for e in scoped
+    )
     scoped_unit = parse_okulistyka_document(str(path), entry, "8", "8.2.1")
     assert {e.kind for e in scoped_unit} == {"rotation", "seminar", "clinical"}
     assert all("B" in e.title for e in scoped_unit if e.kind == "rotation")
+
+    late_entry = _entry(kind="okulistyka", subject="Okulistyka", groups=("9",))
+    late = parse_okulistyka_document(str(path), late_entry, "9", "9.3")
+    assert len(late) == 1
+    assert late[0].start == datetime(2026, 12, 22, 8, 15, tzinfo=WARSAW)
+    assert late[0].end == datetime(2026, 12, 22, 11, 45, tzinfo=WARSAW)
+
+
+def test_okulistyka_missing_hours_falls_back(tmp_path, caplog):
+    import logging
+
+    doc = Document()
+    doc.add_paragraph("Grupa 8")
+    table = doc.add_table(rows=2, cols=2)
+    table.rows[0].cells[0].text = ""
+    table.rows[0].cells[1].text = "22.12\nwt"
+    table.rows[1].cells[0].text = "Ambulatorium Ogólne"
+    table.rows[1].cells[1].text = "2\nDr Abacka"
+    path = tmp_path / "oku-no-hours.docx"
+    doc.save(path)
+    with caplog.at_level(logging.WARNING):
+        events = parse_okulistyka_document(
+            str(path), _entry(kind="okulistyka", subject="Okulistyka"), "8", "8.2"
+        )
+    assert len(events) == 1
+    assert events[0].start == datetime(2026, 12, 22, 8, 30, tzinfo=WARSAW)
+    assert events[0].end == datetime(2026, 12, 22, 11, 45, tzinfo=WARSAW)
+    assert any("hours" in record.message for record in caplog.records)
 
     sem_entry = _entry(kind="okulistyka-seminaria", groups=("8", "9"))
     sem_path = tmp_path / "sem.docx"
