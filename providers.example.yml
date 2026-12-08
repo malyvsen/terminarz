@@ -1,13 +1,9 @@
-# See README.md. Copy to `.state/providers.yml` via `task init`.
-
 uafm:
   calendar: UAFM
-  # Dziekanat login; never in the environment.
-  # username: ""
-  # password: ""
-  # totp_secret: ""
-  # Keycloak OTP device label when several credentials exist.
-  # otp_device: "terminarz"
+  username: ""
+  password: ""
+  otp_device: "terminarz"
+  totp_secret: ""
 
 cmuj:
   calendar: CMUJ
