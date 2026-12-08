@@ -12,6 +12,7 @@ from .group_grid import (
     GroupGridRow,
     RawGridRow,
     events_from_grid,
+    merge_personal_and_group,
     parse_grid_rows,
 )
 from .ics import IcalEvent, parse_ical
@@ -30,6 +31,7 @@ __all__ = [
     "events_from_ical",
     "fetch_group_grid",
     "fetch_timetable_ical",
+    "merge_personal_and_group",
     "normalize_text",
     "parse_grid_rows",
     "parse_ical",

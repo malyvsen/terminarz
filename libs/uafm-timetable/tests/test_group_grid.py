@@ -14,6 +14,7 @@ from uafm_timetable.group_grid import (
     GroupGridRow,
     RawGridRow,
     events_from_grid,
+    merge_personal_and_group,
     parse_grid_rows,
 )
 
@@ -338,3 +339,109 @@ def test_group_grid_rows_rejects_malformed_row():
     browser = _grid_browser({"rows": [{"header": DEC_16, "cells": "nope"}]})
     with pytest.raises(RuntimeError, match="malformed"):
         browser.group_grid_rows()
+
+
+def _personal_ical(*vevents: str) -> str:
+    return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + "".join(vevents) + "END:VCALENDAR\r\n"
+
+
+def _personal_vevent(
+    uid: str,
+    start: str,
+    end: str,
+    summary: str,
+    form: str,
+    room: str,
+    lecturer: str,
+    credit: str,
+) -> str:
+    description = (
+        "Plan Studenta\\n\\nData zajęć: 2026.12.16 środa\\n\\n"
+        f"Czas od: {start[9:11]}:{start[11:13]}\\n\\nCzas do: {end[9:11]}:{end[11:13]}"
+        "\\n\\nLiczba godzin: 2h00m\\n\\n"
+        f"Przedmiot: {summary}\\n\\nForma zajęć: 1\\n\\nGrupy: {form}\\n\\n"
+        f"Sala: {room}\\n\\nProwadzący: {lecturer}\\n\\n"
+        f"Forma zaliczenia: {credit}\\n\\nUwagi:"
+    )
+    return (
+        "BEGIN:VEVENT\r\n"
+        f"UID:{uid}\r\nDTSTART:{start}\r\nDTEND:{end}\r\nSUMMARY:{summary}\r\n"
+        f"DESCRIPTION:{description}\r\nEND:VEVENT\r\n"
+    )
+
+
+def _dec16_personal():
+    from uafm_timetable.ics import parse_ical
+    from uafm_timetable.mapping import events_from_ical
+
+    return events_from_ical(
+        parse_ical(
+            _personal_ical(
+                _personal_vevent(
+                    "personal-wymowa",
+                    "20261216T121000",
+                    "20261216T134500",
+                    "Wymowa",
+                    "War",
+                    "bud.D D 319 - PRACOWNIA AKTORSKA",
+                    "dr Kinga Kowalska",
+                    "Zaliczenie",
+                ),
+                _personal_vevent(
+                    "personal-trening",
+                    "20261216T135000",
+                    "20261216T170500",
+                    "Podstawowy trening aktorski",
+                    "War",
+                    "",
+                    "mgr Marcin Kalisz",
+                    "Zaliczenie",
+                ),
+                _personal_vevent(
+                    "personal-wiedza",
+                    "20261216T194000",
+                    "20261216T211500",
+                    "Wiedza o teatrze",
+                    "Wyk",
+                    "bud.A A 103",
+                    "dr hab. Wojciech Baluch",
+                    "Zaliczenie ocena",
+                ),
+            )
+        )
+    )
+
+
+def test_merge_prefers_personal_and_keeps_szkolenie_once():
+    personal = _dec16_personal()
+    group = events_from_grid(parse_grid_rows(_dec16_rows()), 540260)
+    merged = merge_personal_and_group(personal, group)
+    assert [event.subject for event in merged] == [
+        "Wymowa",
+        "Podstawowy trening aktorski",
+        "Wiedza o teatrze",
+        "Szkolenie przez Rzecznika Akademickiego i SPP UAFM",
+    ]
+    assert [event.source.table for event in merged] == ["ical"] * 3 + ["grid"]
+    (szkolenie,) = [event for event in merged if event.source.table == "grid"]
+    assert szkolenie.source.row == "540260:2026-12-16"
+    assert szkolenie.start.isoformat() == "2026-12-16T17:30:00+01:00"
+
+
+def test_merge_keeps_personal_only_events():
+    personal = _dec16_personal()
+    merged = merge_personal_and_group(personal, [])
+    assert merged == personal
+
+
+def test_merge_dedups_despite_different_source_details():
+    personal = _dec16_personal()
+    group = events_from_grid(parse_grid_rows(_dec16_rows()[:1]), 540260)
+    assert group[0].source.row == "540260:2026-12-16"
+    (merged_wymowa,) = [
+        event
+        for event in merge_personal_and_group(personal, group)
+        if event.subject == "Wymowa"
+    ]
+    assert merged_wymowa.source.table == "ical"
+    assert merged_wymowa.source.row == "personal-wymowa"
