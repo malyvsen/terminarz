@@ -16,7 +16,7 @@ tasks:
     deps: [init]
     vars:
       PROJECTS:
-        sh: find . -mindepth 2 -name Taskfile.yml -exec dirname {} \;
+        sh: bash scripts/workspace-projects.sh
     cmds:
       - for: { var: PROJECTS, as: PROJECT }
         cmd: task -d {{.PROJECT}} check
