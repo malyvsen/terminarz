@@ -1,4 +1,4 @@
-"""UAFM collection: download the iCal export, parse it, map to events."""
+"""UAFM collection: personal iCal export merged with the year-group plan grid."""
 
 import logging
 from collections.abc import Callable
@@ -9,8 +9,11 @@ from providers_config import UafmConfig
 from schedule_types import Event
 from uafm_timetable import (
     Credentials,
+    GroupGridRow,
     events_from_grid,
     events_from_ical,
+    fetch_group_grid,
+    fetch_timetable_ical,
     merge_personal_and_group,
     parse_ical,
 )
@@ -25,11 +28,11 @@ def collect_uafm(
     end: date,
     state_dir: Path,
     uafm_config: UafmConfig,
-    fetcher: Callable[[date, date, Path], list[Event]] | None = None,
-    group_fetcher: Callable[[date, date, int], list[Event]] | None = None,
+    personal_fetcher: Callable[[date, date, Path], list[Event]] | None = None,
+    group_fetcher: Callable[[date, date, int], list[GroupGridRow]] | None = None,
 ) -> list[Event]:
-    if fetcher is not None:
-        personal = fetcher(start, end, state_dir)
+    if personal_fetcher is not None:
+        personal = personal_fetcher(start, end, state_dir)
     else:
         personal = _download_personal(start, end, state_dir, uafm_config)
     if uafm_config.group_plan_id is None:
@@ -37,22 +40,12 @@ def collect_uafm(
     group_id = uafm_config.group_plan_id
     try:
         if group_fetcher is not None:
-            group_events = group_fetcher(start, end, group_id)
+            rows = group_fetcher(start, end, group_id)
         else:
-            from uafm_timetable import fetch_group_grid
-
-            credentials = Credentials(
-                username=uafm_config.username,
-                password=uafm_config.password,
-                totp_secret=uafm_config.totp_secret,
-                otp_device=uafm_config.otp_device,
-            )
-            group_events = events_from_grid(
-                fetch_group_grid(start, end, group_id, credentials), group_id
-            )
+            rows = fetch_group_grid(start, end, group_id, _credentials(uafm_config))
     except Exception as exc:
         raise RuntimeError(f"UAFM group plan fetch failed: {exc}") from exc
-    merged = merge_personal_and_group(personal, group_events)
+    merged = merge_personal_and_group(personal, events_from_grid(rows, group_id))
     logger.info(
         "Collected %d UAFM events (%d group-only)",
         len(merged),
@@ -61,18 +54,20 @@ def collect_uafm(
     return merged
 
 
-def _download_personal(
-    start: date, end: date, state_dir: Path, uafm_config: UafmConfig
-) -> list[Event]:
-    from uafm_timetable import fetch_timetable_ical
-
-    dest = state_dir / "downloads" / "uafm-timetable.ics"
-    credentials = Credentials(
+def _credentials(uafm_config: UafmConfig) -> Credentials:
+    return Credentials(
         username=uafm_config.username,
         password=uafm_config.password,
         totp_secret=uafm_config.totp_secret,
         otp_device=uafm_config.otp_device,
     )
+
+
+def _download_personal(
+    start: date, end: date, state_dir: Path, uafm_config: UafmConfig
+) -> list[Event]:
+    dest = state_dir / "downloads" / "uafm-timetable.ics"
+    credentials = _credentials(uafm_config)
     try:
         fetch_timetable_ical(start, end, dest, credentials=credentials)
     except Exception as exc:

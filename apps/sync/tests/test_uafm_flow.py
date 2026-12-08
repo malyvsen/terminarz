@@ -5,6 +5,7 @@ import pytest
 from providers_config import UafmConfig
 from schedule_types import Event, SourceLocator
 from sync.uafm_flow import collect_uafm
+from uafm_timetable import GroupGridRow
 
 WARSAW = ZoneInfo("Europe/Warsaw")
 
@@ -18,37 +19,46 @@ def _config(**overrides):
     )
 
 
-def _event(title, start, end, subject=None, table="ical", row="uid-1"):
+def _moment(clock):
+    hour, minute = (int(part) for part in clock.split(":"))
+    return datetime(2026, 12, 16, hour, minute, tzinfo=WARSAW)
+
+
+def _wymowa_event():
     return Event(
         provider="uafm",
-        title=title,
-        start=start,
-        end=end,
-        subject=subject or title,
+        title="Wymowa",
+        start=_moment("12:10"),
+        end=_moment("13:45"),
+        subject="Wymowa",
         kind="War",
-        source=SourceLocator(url="dziekanat", table=table, row=row),
+        source=SourceLocator(url="dziekanat", table="ical", row="uid-1"),
     )
 
 
-def _moment(day, clock):
-    year, month, day_no = (int(part) for part in day.split("-"))
-    hour, minute = (int(part) for part in clock.split(":"))
-    return datetime(year, month, day_no, hour, minute, tzinfo=WARSAW)
+def _grid_row(title, start, end, form="War"):
+    return GroupGridRow(
+        day=date(2026, 12, 16),
+        start=start,
+        end=end,
+        title=title,
+        form=form,
+        groups="Aktorstwo/26/SS",
+        room="bud.B B 020",
+        lecturer="dr Kinga Piwowarska",
+        credit="Zaliczenie",
+        notes="",
+    )
 
 
-def _personal():
-    return [
-        _event(
-            "Wymowa", _moment("2026-12-16", "12:10"), _moment("2026-12-16", "13:45")
-        ),
-        _event(
-            "Szkolenie przez Rzecznika",
-            _moment("2026-12-16", "17:30"),
-            _moment("2026-12-16", "19:00"),
-            table="grid",
-            row="540260:2026-12-16",
-        ),
-    ]
+def _wymowa_row():
+    return _grid_row("Wymowa", "12:10", "13:45")
+
+
+def _szkolenie_row():
+    return _grid_row(
+        "Szkolenie przez Rzecznika Akademickiego i SPP UAFM", "17:30", "19:00", form=""
+    )
 
 
 def test_skips_group_fetch_without_group_plan_id(tmp_path):
@@ -60,7 +70,7 @@ def test_skips_group_fetch_without_group_plan_id(tmp_path):
         date(2026, 12, 16),
         tmp_path,
         _config(),
-        fetcher=lambda s, e, d: _personal()[:1],
+        personal_fetcher=lambda s, e, d: [_wymowa_event()],
         group_fetcher=_fail_group,
     )
     assert [event.title for event in events] == ["Wymowa"]
@@ -71,26 +81,21 @@ def test_merges_group_events_when_configured(tmp_path):
 
     def _group(start, end, group_id):
         seen["args"] = (start, end, group_id)
-        personal_wymowa, szkolenie = _personal()
-        duplicate = _event(
-            "Wymowa",
-            _moment("2026-12-16", "12:10"),
-            _moment("2026-12-16", "13:45"),
-            table="grid",
-            row="540260:2026-12-16",
-        )
-        return [duplicate, szkolenie]
+        return [_wymowa_row(), _szkolenie_row()]
 
     events = collect_uafm(
         date(2026, 12, 16),
         date(2026, 12, 16),
         tmp_path,
         _config(group_plan_id=540260),
-        fetcher=lambda s, e, d: _personal()[:1],
+        personal_fetcher=lambda s, e, d: [_wymowa_event()],
         group_fetcher=_group,
     )
     assert seen["args"] == (date(2026, 12, 16), date(2026, 12, 16), 540260)
-    assert [event.title for event in events] == ["Wymowa", "Szkolenie przez Rzecznika"]
+    assert [event.title for event in events] == [
+        "Wymowa",
+        "Szkolenie przez Rzecznika Akademickiego i SPP UAFM",
+    ]
     assert [event.source.table for event in events] == ["ical", "grid"]
 
 
@@ -104,6 +109,6 @@ def test_group_failure_aborts(tmp_path):
             date(2026, 12, 16),
             tmp_path,
             _config(group_plan_id=540260),
-            fetcher=lambda s, e, d: _personal()[:1],
+            personal_fetcher=lambda s, e, d: [_wymowa_event()],
             group_fetcher=_fail_group,
         )

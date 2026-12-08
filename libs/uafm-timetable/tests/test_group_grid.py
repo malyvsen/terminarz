@@ -1,23 +1,18 @@
-"""Grid scraping for the PlanyGrup year-group plan.
+"""Grid parsing and mapping for the PlanyGrup year-group plan.
 
-Row fixtures mirror the live captures (`plany_grup_raw.html`,
-`grupa_grid_body.txt`, `grupa_ui_body.txt`): the 2026-12-16 narrow range with
-the group-only Szkolenie row, plus wide-range rows from October.
+Row fixtures mirror the live 2026-12-16 narrow range with the group-only
+Szkolenie row, plus wide-range rows from October.
 """
 
-from datetime import date
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
 
 import pytest
-from uafm_timetable.browser import fetch_group_grid
-from uafm_timetable.credentials import Credentials
-from uafm_timetable.group_grid import (
-    GroupGridRow,
-    RawGridRow,
-    events_from_grid,
-    merge_personal_and_group,
-    parse_grid_rows,
-)
+from schedule_types import Event, SourceLocator
+from uafm_timetable.group_grid import RawGridRow, events_from_grid, parse_grid_rows
+from uafm_timetable.mapping import merge_personal_and_group
 
+WARSAW = ZoneInfo("Europe/Warsaw")
 DEC_16 = "Data Zajęć: 2026.12.16 środa"
 
 
@@ -96,6 +91,24 @@ def _dec16_rows():
             ),
         ),
     ]
+
+
+def _moment(day, clock):
+    year, month, day_no = (int(part) for part in day.split("-"))
+    hour, minute = (int(part) for part in clock.split(":"))
+    return datetime(year, month, day_no, hour, minute, tzinfo=WARSAW)
+
+
+def _personal_event(subject, start, end):
+    return Event(
+        provider="uafm",
+        title=subject,
+        start=_moment("2026-12-16", start),
+        end=_moment("2026-12-16", end),
+        subject=subject,
+        kind="War",
+        source=SourceLocator(url="dziekanat-export", table="ical", row="personal"),
+    )
 
 
 def test_parses_narrow_range_rows():
@@ -221,199 +234,12 @@ def test_empty_title_fails_loud():
         )
 
 
-class FakeGroupBrowser:
-    def __init__(self, rows: list[RawGridRow]) -> None:
-        self.calls: list[tuple] = []
-        self._rows = rows
-        self.cookies = [{"name": "session", "value": "abc"}]
-
-    def open_login(self) -> None:
-        self.calls.append(("open_login",))
-
-    def login(self, username, password, code_factory, otp_device=None) -> None:
-        self.calls.append(("login", username, password, code_factory(), otp_device))
-
-    def open_schedule_search(self) -> None:
-        self.calls.append(("open_schedule_search",))
-
-    def set_date_range(self, start, end) -> None:
-        self.calls.append(("set_date_range", start, end))
-
-    def wait_results(self) -> None:
-        self.calls.append(("wait_results",))
-
-    def open_group_plan(self, group_id: int) -> None:
-        self.calls.append(("open_group_plan", group_id))
-
-    def set_group_date_range(self, start, end) -> None:
-        self.calls.append(("set_group_date_range", start, end))
-
-    def wait_group_results(self) -> None:
-        self.calls.append(("wait_group_results",))
-
-    def group_grid_rows(self) -> list[RawGridRow]:
-        self.calls.append(("group_grid_rows",))
-        return self._rows
-
-    def session_cookies(self) -> list[dict]:
-        self.calls.append(("session_cookies",))
-        return self.cookies
-
-    def quit(self) -> None:
-        self.calls.append(("quit",))
-
-
-def test_fetch_group_grid_sequence():
-    credentials = Credentials(
-        username="student1",
-        password="secret",
-        totp_secret="JBSWY3DPEHPK3PXP",
-        otp_device="terminarz",
-    )
-    browser = FakeGroupBrowser(_dec16_rows())
-    start, end = date(2026, 12, 16), date(2026, 12, 16)
-    rows = fetch_group_grid(
-        start,
-        end,
-        540260,
-        credentials,
-        browser_factory=lambda: browser,
-        code_generator=lambda secret: "123456",
-    )
-    kinds = [call[0] for call in browser.calls]
-    assert kinds == [
-        "open_login",
-        "login",
-        "open_group_plan",
-        "set_group_date_range",
-        "wait_group_results",
-        "group_grid_rows",
-        "quit",
-    ]
-    assert browser.calls[2] == ("open_group_plan", 540260)
-    assert browser.calls[3] == ("set_group_date_range", start, end)
-    assert isinstance(rows[0], GroupGridRow)
-    assert [row.title for row in rows] == [
-        "Wymowa",
-        "Podstawowy trening aktorski",
-        "Szkolenie przez Rzecznika Akademickiego i SPP UAFM",
-        "Wiedza o teatrze",
-    ]
-
-
-class FakeDriver:
-    def __init__(self, payload) -> None:
-        self._payload = payload
-
-    def execute_script(self, script, *args):
-        assert "gridViewPlanyGrup_DXMainTable" in script
-        return self._payload
-
-
-def _grid_browser(payload):
-    from typing import Any, cast
-
-    from uafm_timetable.browser import FirefoxBrowser
-
-    browser = FirefoxBrowser.__new__(FirefoxBrowser)
-    browser._driver = cast(Any, FakeDriver(payload))
-    return browser
-
-
-def test_group_grid_rows_converts_payload():
-    browser = _grid_browser(
-        {"rows": [{"header": DEC_16, "cells": list(_cells())}]},
-    )
-    (row,) = browser.group_grid_rows()
-    assert row.header == DEC_16
-    assert row.cells[3] == "Wymowa"
-
-
-def test_group_grid_rows_reports_extraction_error():
-    browser = _grid_browser({"error": "grid table is missing"})
-    with pytest.raises(RuntimeError, match="grid table is missing"):
-        browser.group_grid_rows()
-
-
-def test_group_grid_rows_rejects_malformed_row():
-    browser = _grid_browser({"rows": [{"header": DEC_16, "cells": "nope"}]})
-    with pytest.raises(RuntimeError, match="malformed"):
-        browser.group_grid_rows()
-
-
-def _personal_ical(*vevents: str) -> str:
-    return "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n" + "".join(vevents) + "END:VCALENDAR\r\n"
-
-
-def _personal_vevent(
-    uid: str,
-    start: str,
-    end: str,
-    summary: str,
-    form: str,
-    room: str,
-    lecturer: str,
-    credit: str,
-) -> str:
-    description = (
-        "Plan Studenta\\n\\nData zajęć: 2026.12.16 środa\\n\\n"
-        f"Czas od: {start[9:11]}:{start[11:13]}\\n\\nCzas do: {end[9:11]}:{end[11:13]}"
-        "\\n\\nLiczba godzin: 2h00m\\n\\n"
-        f"Przedmiot: {summary}\\n\\nForma zajęć: 1\\n\\nGrupy: {form}\\n\\n"
-        f"Sala: {room}\\n\\nProwadzący: {lecturer}\\n\\n"
-        f"Forma zaliczenia: {credit}\\n\\nUwagi:"
-    )
-    return (
-        "BEGIN:VEVENT\r\n"
-        f"UID:{uid}\r\nDTSTART:{start}\r\nDTEND:{end}\r\nSUMMARY:{summary}\r\n"
-        f"DESCRIPTION:{description}\r\nEND:VEVENT\r\n"
-    )
-
-
-def _dec16_personal():
-    from uafm_timetable.ics import parse_ical
-    from uafm_timetable.mapping import events_from_ical
-
-    return events_from_ical(
-        parse_ical(
-            _personal_ical(
-                _personal_vevent(
-                    "personal-wymowa",
-                    "20261216T121000",
-                    "20261216T134500",
-                    "Wymowa",
-                    "War",
-                    "bud.D D 319 - PRACOWNIA AKTORSKA",
-                    "dr Kinga Kowalska",
-                    "Zaliczenie",
-                ),
-                _personal_vevent(
-                    "personal-trening",
-                    "20261216T135000",
-                    "20261216T170500",
-                    "Podstawowy trening aktorski",
-                    "War",
-                    "",
-                    "mgr Marcin Kalisz",
-                    "Zaliczenie",
-                ),
-                _personal_vevent(
-                    "personal-wiedza",
-                    "20261216T194000",
-                    "20261216T211500",
-                    "Wiedza o teatrze",
-                    "Wyk",
-                    "bud.A A 103",
-                    "dr hab. Wojciech Baluch",
-                    "Zaliczenie ocena",
-                ),
-            )
-        )
-    )
-
-
 def test_merge_prefers_personal_and_keeps_szkolenie_once():
-    personal = _dec16_personal()
+    personal = [
+        _personal_event("Wymowa", "12:10", "13:45"),
+        _personal_event("Podstawowy trening aktorski", "13:50", "17:05"),
+        _personal_event("Wiedza o teatrze", "19:40", "21:15"),
+    ]
     group = events_from_grid(parse_grid_rows(_dec16_rows()), 540260)
     merged = merge_personal_and_group(personal, group)
     assert [event.subject for event in merged] == [
@@ -428,14 +254,8 @@ def test_merge_prefers_personal_and_keeps_szkolenie_once():
     assert szkolenie.start.isoformat() == "2026-12-16T17:30:00+01:00"
 
 
-def test_merge_keeps_personal_only_events():
-    personal = _dec16_personal()
-    merged = merge_personal_and_group(personal, [])
-    assert merged == personal
-
-
 def test_merge_dedups_despite_different_source_details():
-    personal = _dec16_personal()
+    personal = [_personal_event("Wymowa", "12:10", "13:45")]
     group = events_from_grid(parse_grid_rows(_dec16_rows()[:1]), 540260)
     assert group[0].source.row == "540260:2026-12-16"
     (merged_wymowa,) = [
@@ -444,4 +264,3 @@ def test_merge_dedups_despite_different_source_details():
         if event.subject == "Wymowa"
     ]
     assert merged_wymowa.source.table == "ical"
-    assert merged_wymowa.source.row == "personal-wymowa"

@@ -11,7 +11,12 @@ from .ics import IcalEvent
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["FORM_TOKENS", "events_from_ical", "normalize_text"]
+__all__ = [
+    "FORM_TOKENS",
+    "events_from_ical",
+    "merge_personal_and_group",
+    "normalize_text",
+]
 
 # The export renders the whole plan entry; the scheduling duplicates (Data
 # zajęć, Czas od/do, Liczba godzin) and the constant form flag (Forma zajęć)
@@ -33,6 +38,33 @@ def events_from_ical(
     events = [_event_from_record(record, provider, source_url) for record in records]
     logger.info("Mapped %d UAFM iCal records to events", len(events))
     return events
+
+
+def merge_personal_and_group(personal: list[Event], group: list[Event]) -> list[Event]:
+    """Union personal and group-grid events, preferring the personal record.
+
+    Shared classes appear in both sources under different per-export GUIDs, so
+    identity is content-based; group-only classes survive exactly once.
+    """
+
+    seen = {_dedup_key(event) for event in personal}
+    merged = list(personal)
+    for event in group:
+        key = _dedup_key(event)
+        if key not in seen:
+            seen.add(key)
+            merged.append(event)
+    logger.info(
+        "Merged %d personal and %d group events into %d",
+        len(personal),
+        len(group),
+        len(merged),
+    )
+    return merged
+
+
+def _dedup_key(event: Event) -> tuple[datetime, datetime, str]:
+    return (event.start, event.end, normalize_text(event.subject).casefold())
 
 
 def _event_from_record(record: IcalEvent, provider: str, source_url: str) -> Event:

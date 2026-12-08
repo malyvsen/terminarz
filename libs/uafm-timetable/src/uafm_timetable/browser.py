@@ -18,12 +18,10 @@ SCHEDULE_SEARCH_URL = "https://dziekanat.uafm.edu.pl/Plany/PlanyStudentow"
 GROUP_PLAN_URL = "https://dziekanat.uafm.edu.pl/Plany/PlanyGrup"
 EXPORT_URL = "https://dziekanat.uafm.edu.pl/Plany/WydrukStudentaical"
 
-# Reads the rendered PlanyGrup grid in document order: each data row is
-# returned with its owning `Data Zajęć` group header and its twelve `dx-wrap`
-# cells (hidden scheduling columns included via textContent, since innerText
-# drops visually hidden cells). Header rows carry no `dx-wrap` cells, and the
-# indent/adaptive cells carry none either, so `td.dx-wrap` selects exactly the
-# data cells.
+# Reads the rendered PlanyGrup grid in document order: each data row comes
+# with its owning `Data Zajęć` group header. textContent (not innerText) keeps
+# the hidden scheduling columns; header rows carry no `dx-wrap` cells, so
+# `td.dx-wrap` selects exactly the data cells.
 _GRID_ROWS_JS = """
 return (() => {
   const table = document.getElementById('gridViewPlanyGrup_DXMainTable');
@@ -103,6 +101,24 @@ def choose_otp_device(devices: list[tuple[str, str]], otp_device: str | None) ->
     raise ValueError(f"Unknown otp_device {otp_device!r}; available: {labels}")
 
 
+def _logged_in(
+    credentials: Credentials,
+    make_browser: Callable[[], Browser],
+    code_for: Callable[[str], str],
+) -> Browser:
+    browser = make_browser()
+    logger.info("Opening dziekanat login")
+    browser.open_login()
+    logger.info("Logging in as %s", credentials.username)
+    browser.login(
+        credentials.username,
+        credentials.password,
+        lambda: code_for(credentials.totp_secret),
+        credentials.otp_device,
+    )
+    return browser
+
+
 def fetch_timetable_ical(
     start: date,
     end: date,
@@ -115,16 +131,7 @@ def fetch_timetable_ical(
     code_for = code_generator or _default_code
     browser: Browser | None = None
     try:
-        browser = make_browser()
-        logger.info("Opening dziekanat login")
-        browser.open_login()
-        logger.info("Logging in as %s", credentials.username)
-        browser.login(
-            credentials.username,
-            credentials.password,
-            lambda: code_for(credentials.totp_secret),
-            credentials.otp_device,
-        )
+        browser = _logged_in(credentials, make_browser, code_for)
         logger.info("Opening student plan")
         browser.open_schedule_search()
         logger.info("Setting date range %s to %s", start.isoformat(), end.isoformat())
@@ -149,16 +156,7 @@ def fetch_group_grid(
     code_for = code_generator or _default_code
     browser: Browser | None = None
     try:
-        browser = make_browser()
-        logger.info("Opening dziekanat login")
-        browser.open_login()
-        logger.info("Logging in as %s", credentials.username)
-        browser.login(
-            credentials.username,
-            credentials.password,
-            lambda: code_for(credentials.totp_secret),
-            credentials.otp_device,
-        )
+        browser = _logged_in(credentials, make_browser, code_for)
         logger.info("Opening group plan %d", group_id)
         browser.open_group_plan(group_id)
         logger.info(
@@ -341,9 +339,7 @@ class FirefoxBrowser:
         self._driver.get(SCHEDULE_SEARCH_URL)
 
     def set_date_range(self, start: date, end: date) -> None:
-        self._set_range(
-            "gridViewPlanyStudentow", start, end, "FiltrujDane(gridViewPlanyStudentow);"
-        )
+        self._set_range(start, end, "FiltrujDane(gridViewPlanyStudentow);")
 
     def wait_results(self) -> None:
         self._wait_grid_settled("gridViewPlanyStudentow", "Student plan")
@@ -352,12 +348,7 @@ class FirefoxBrowser:
         self._driver.get(f"{GROUP_PLAN_URL}/{group_id}")
 
     def set_group_date_range(self, start: date, end: date) -> None:
-        self._set_range(
-            "gridViewPlanyGrup",
-            start,
-            end,
-            "FiltrujDane(window.gridViewPlanyGrup, null);",
-        )
+        self._set_range(start, end, "FiltrujDane(window.gridViewPlanyGrup, null);")
 
     def wait_group_results(self) -> None:
         self._wait_grid_settled("gridViewPlanyGrup", "Group plan")
@@ -379,9 +370,7 @@ class FirefoxBrowser:
             rows.append(RawGridRow(header=item["header"], cells=tuple(item["cells"])))
         return rows
 
-    def _set_range(
-        self, grid_object: str, start: date, end: date, filtruj_js: str
-    ) -> None:
+    def _set_range(self, start: date, end: date, filtruj_js: str) -> None:
         for name, day in (("DataOd", start), ("DataDo", end)):
             read_back = self._driver.execute_script(
                 "var control = ASPxClientControl.GetControlCollection()"

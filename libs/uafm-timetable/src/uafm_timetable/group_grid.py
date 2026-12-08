@@ -19,49 +19,11 @@ __all__ = [
     "GroupGridRow",
     "RawGridRow",
     "events_from_grid",
-    "merge_personal_and_group",
     "parse_grid_rows",
 ]
 
 _CELLS_PER_ROW = 12
 _HEADER_RE = re.compile(r"Data Zajęć:\s*(\d{4})\.(\d{2})\.(\d{2})")
-
-
-def events_from_grid(
-    rows: list[GroupGridRow], group_id: int, provider: str = "uafm"
-) -> list[Event]:
-    events = [_event_from_row(row, group_id, provider) for row in rows]
-    logger.info("Mapped %d group-grid rows to events", len(events))
-    return events
-
-
-def merge_personal_and_group(personal: list[Event], group: list[Event]) -> list[Event]:
-    """Union personal and group-grid events, preferring the personal record.
-
-    Shared classes appear in both sources under different per-export GUIDs, so
-    identity is content-based; group-only classes survive exactly once.
-    """
-
-    seen = {_dedup_key(event) for event in personal}
-    merged = list(personal)
-    for event in group:
-        key = _dedup_key(event)
-        if key not in seen:
-            seen.add(key)
-            merged.append(event)
-    logger.info(
-        "Merged %d personal and %d group events into %d",
-        len(personal),
-        len(group),
-        len(merged),
-    )
-    return merged
-
-
-def parse_grid_rows(raw_rows: list[RawGridRow]) -> list[GroupGridRow]:
-    """Attach each raw data row to its owning `Data Zajęć` header date."""
-
-    return [_parse_row(raw, index) for index, raw in enumerate(raw_rows)]
 
 
 @dataclass(frozen=True)
@@ -86,6 +48,46 @@ class GroupGridRow:
     lecturer: str
     credit: str
     notes: str
+
+
+def parse_grid_rows(raw_rows: list[RawGridRow]) -> list[GroupGridRow]:
+    """Attach each raw data row to its owning `Data Zajęć` header date."""
+
+    return [_parse_row(raw, index) for index, raw in enumerate(raw_rows)]
+
+
+def events_from_grid(
+    rows: list[GroupGridRow], group_id: int, provider: str = "uafm"
+) -> list[Event]:
+    events = [_event_from_row(row, group_id, provider) for row in rows]
+    logger.info("Mapped %d group-grid rows to events", len(events))
+    return events
+
+
+def _parse_row(raw: RawGridRow, index: int) -> GroupGridRow:
+    label = f"grid row #{index}"
+    match = _HEADER_RE.search(raw.header)
+    if match is None:
+        raise ValueError(f"Bad grid date header in {label}: {raw.header!r}")
+    if len(raw.cells) != _CELLS_PER_ROW:
+        raise ValueError(
+            f"Expected {_CELLS_PER_ROW} cells in {label}, got {len(raw.cells)}"
+        )
+    cells = [cell.replace("\xa0", " ").strip() for cell in raw.cells]
+    # Liczba godzin, Id uruch. and Toki nauki are scheduling duplicates with
+    # no information beyond the times, so they are recognized but never mapped.
+    return GroupGridRow(
+        day=date(int(match.group(1)), int(match.group(2)), int(match.group(3))),
+        start=cells[0],
+        end=cells[1],
+        title=cells[3],
+        form=cells[4],
+        groups=cells[5],
+        room=cells[6],
+        lecturer=cells[7],
+        credit=cells[8],
+        notes=cells[11],
+    )
 
 
 def _event_from_row(row: GroupGridRow, group_id: int, provider: str) -> Event:
@@ -124,36 +126,6 @@ def _event_from_row(row: GroupGridRow, group_id: int, provider: str) -> Event:
         ),
         location=normalize_text(row.room),
         description="\n".join(description_lines),
-    )
-
-
-def _dedup_key(event: Event) -> tuple[datetime, datetime, str]:
-    return (event.start, event.end, normalize_text(event.subject).casefold())
-
-
-def _parse_row(raw: RawGridRow, index: int) -> GroupGridRow:
-    label = f"grid row #{index}"
-    match = _HEADER_RE.search(raw.header)
-    if match is None:
-        raise ValueError(f"Bad grid date header in {label}: {raw.header!r}")
-    if len(raw.cells) != _CELLS_PER_ROW:
-        raise ValueError(
-            f"Expected {_CELLS_PER_ROW} cells in {label}, got {len(raw.cells)}"
-        )
-    cells = [cell.replace("\xa0", " ").strip() for cell in raw.cells]
-    # Liczba godzin, Id uruch. and Toki nauki are scheduling duplicates with
-    # no information beyond the times, so they are recognized but never mapped.
-    return GroupGridRow(
-        day=date(int(match.group(1)), int(match.group(2)), int(match.group(3))),
-        start=cells[0],
-        end=cells[1],
-        title=cells[3],
-        form=cells[4],
-        groups=cells[5],
-        room=cells[6],
-        lecturer=cells[7],
-        credit=cells[8],
-        notes=cells[11],
     )
 
 
