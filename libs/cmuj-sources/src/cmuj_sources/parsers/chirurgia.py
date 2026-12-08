@@ -7,7 +7,6 @@ from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
 from ..catalog import CatalogEntry
-from ..groups import dean_number
 
 logger = logging.getLogger(__name__)
 
@@ -115,7 +114,7 @@ def parse_chirurgia_tables(
     entry: CatalogEntry,
     dean_group: str,
 ) -> list[Event]:
-    wanted = dean_number(dean_group)
+    wanted = dean_group.strip()
     subject_default = entry.subject or "Chirurgia"
     events: list[Event] = []
     for index, item in enumerate(rows):

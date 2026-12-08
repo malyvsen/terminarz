@@ -5,7 +5,6 @@ from cmuj_sources import (
     CatalogEntry,
     Kind,
     covers,
-    dean_number,
     exercise_letter,
     extract_matrix_events,
     get_weeks,
@@ -50,7 +49,7 @@ def _entry(
     kind: Kind = "rotation-matrix",
     subject: str = "Neurologia",
     subject_codes: dict[str, str] | None = None,
-    groups: tuple[str, ...] = ("8B",),
+    groups: tuple[str, ...] = ("8",),
 ) -> CatalogEntry:
     return CatalogEntry(
         key="test",
@@ -296,17 +295,17 @@ def test_chirurgia_pdf_real_shape(tmp_path):
         "date": "2026-10-02",
         "groups": ["8"],
     }
-    events = parse_chirurgia_tables(rows, entry, "8B")
+    events = parse_chirurgia_tables(rows, entry, "8")
     assert len(events) == 2
 
 
-def test_chirurgia_bare_dean_coverage():
+def test_chirurgia_exact_dean_match():
     entry = _entry(kind="chirurgia", subject="Chirurgia")
     rows = [
         {"subject": "Appendectomy", "date": "2026-12-02", "groups": ["8", "9"]},
         {"subject": "Hernia", "date": "2026-12-03", "groups": ["9"]},
     ]
-    events = parse_chirurgia_tables(rows, entry, "8B")
+    events = parse_chirurgia_tables(rows, entry, "8")
     assert len(events) == 1
     assert events[0].title == "Appendectomy block"
 
@@ -342,11 +341,6 @@ def test_okulistyka_real_shape(tmp_path):
     entry = _entry(kind="okulistyka", subject="Okulistyka", groups=("8",))
     path = tmp_path / "oku.docx"
     _oku_doc(path)
-    rotations = parse_okulistyka_document(str(path), entry, "8")
-    rotation_titles = {e.title for e in rotations if e.kind == "rotation"}
-    assert any("B" in title for title in rotation_titles)
-    assert any("A" in title for title in rotation_titles)
-    assert {e.kind for e in rotations} == {"rotation", "seminar", "clinical"}
     scoped = parse_okulistyka_document(str(path), entry, "8", "8.2")
     assert {e.kind for e in scoped} == {"rotation", "seminar", "clinical"}
     assert all("B" in e.title for e in scoped if e.kind == "rotation")
@@ -363,11 +357,9 @@ def test_okulistyka_real_shape(tmp_path):
 
 
 def test_group_matching_boundaries():
-    assert covers((), "8B")
-    assert covers(("8B",), "8B")
-    assert covers(("8",), "8B")
-    assert not covers(("9",), "8B")
-    assert dean_number("11C") == "11"
+    assert covers((), "8")
+    assert covers(("8",), "8")
+    assert not covers(("9",), "8")
     assert parse_subgroup("8.2") == ("8", "2", None)
     assert parse_subgroup("8.2.1") == ("8", "2", "1")
 
@@ -375,20 +367,19 @@ def test_group_matching_boundaries():
 def test_canonical_group_projections():
     assert exercise_letter("2.3") == "C"
     assert exercise_letter("2.3.1") == "C"
-    assert exercise_letter(None) is None
     assert neurology_code("2", "2.3") == "2C"
     assert neurology_code("2", "2.3.1") == "2C"
     with pytest.raises(ValueError, match="Invalid subgroup"):
         exercise_letter("oops")
-    with pytest.raises(ValueError, match="Subgroup is required"):
-        neurology_code("2", None)
 
 
 def test_cutoff_filters_ended_events():
     entry = _entry(kind="chirurgia", subject="Chirurgia")
     rows = [{"subject": "Past", "date": "2026-10-01", "groups": ["8"]}]
     late = datetime(2026, 12, 1, 12, 0, tzinfo=WARSAW)
-    assert parse_source_file("unused", entry, WEEKS, "8", None, late, tables=rows) == []
+    assert (
+        parse_source_file("unused", entry, WEEKS, "8", "8.2", late, tables=rows) == []
+    )
 
 
 def _placeholder(start_h: int) -> Event:

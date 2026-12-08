@@ -62,7 +62,7 @@ def collect_cmuj(
     catalog: Catalog | None = None,
     fetch_fn: Callable[[CatalogEntry], Path] | None = None,
     parse_fn: Callable[
-        [str, CatalogEntry, TeachingWeeks, str, str | None, datetime], list[Event]
+        [str, CatalogEntry, TeachingWeeks, str, str, datetime], list[Event]
     ]
     | None = None,
 ) -> CmujCollection:
@@ -83,7 +83,7 @@ def collect_cmuj(
             {entry.year for entry in catalog.entries if entry.current and entry.year}
         )
         raise ValueError(
-            f"Unknown group {dean_group!r} for year {year!r}; "
+            f"Unknown dean group {dean_group!r} for year {year!r}; "
             f"known groups: {', '.join(known_groups)}; "
             f"known years: {', '.join(known_years)}"
         )

@@ -53,7 +53,7 @@ def parse_neurology_workbook(
     path: str,
     entry: CatalogEntry,
     dean_group: str,
-    subgroup: str | None = None,
+    subgroup: str,
 ) -> list[Event]:
     workbook = load_workbook(path, data_only=True)
     sheet = workbook.active

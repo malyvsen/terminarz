@@ -143,11 +143,11 @@ def parse_interna_tables(
     tables: list[dict],
     entry: CatalogEntry,
     dean_group: str,
-    subgroup: str | None,
+    subgroup: str,
 ) -> list[Event]:
     dean, exercise, unit = parse_subgroup(subgroup)
-    if str(dean_group).strip() != dean:
-        raise ValueError(f"Subgroup dean {dean} does not match group {dean_group}")
+    if dean_group.strip() != dean:
+        raise ValueError(f"Subgroup dean {dean} does not match dean group {dean_group}")
     subject = entry.subject or "Choroby wewnętrzne"
     codes = entry.subject_codes
     events: list[Event] = []

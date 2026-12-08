@@ -38,7 +38,7 @@ def parse_source_file(
     entry: CatalogEntry,
     weeks: TeachingWeeks,
     dean_group: str,
-    subgroup: str | None,
+    subgroup: str,
     now: datetime,
     tables: list[dict[str, Any]] | None = None,
 ) -> list[Event]:

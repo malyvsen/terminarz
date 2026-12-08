@@ -8,9 +8,7 @@ from .downloading import (
     quote_url,
 )
 from .groups import (
-    SUB_LETTERS,
     covers,
-    dean_number,
     exercise_letter,
     neurology_code,
     parse_subgroup,
@@ -48,7 +46,6 @@ __all__ = [
     "CatalogEntry",
     "Kind",
     "MissingLocalFileError",
-    "SUB_LETTERS",
     "System",
     "TeachingSystem",
     "TeachingWeeks",
@@ -57,7 +54,6 @@ __all__ = [
     "WEEKS",
     "WeekEntry",
     "covers",
-    "dean_number",
     "exercise_letter",
     "extract_matrix_events",
     "fetch",

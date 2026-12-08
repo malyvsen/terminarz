@@ -181,7 +181,7 @@ def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
 
     wanted = _event(day="2026-12-02")
 
-    def _parse(path, entry, weeks, group, subgroup, now, **kwargs):
+    def _parse(path, entry, weeks, dean_group, subgroup, now, **kwargs):
         if entry.key == "good":
             return [wanted]
         return []

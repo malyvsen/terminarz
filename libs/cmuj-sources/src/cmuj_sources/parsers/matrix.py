@@ -9,7 +9,6 @@ from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
 from ..catalog import CatalogEntry
-from ..groups import dean_number
 from ..weeks import TeachingWeeks
 
 logger = logging.getLogger(__name__)
@@ -278,8 +277,7 @@ def extract_matrix_events(
     import pdfplumber
 
     events: list[Event] = []
-    wanted = str(dean_group).strip()
-    dean = dean_number(wanted)
+    wanted = dean_group.strip()
     with pdfplumber.open(pdf_path) as pdf:
         colors: dict = {}
         abbrevs: dict[str, str] = {}
@@ -301,14 +299,10 @@ def extract_matrix_events(
                 return sample_fill(_image, _scale, bbox)
 
             events.extend(
-                _morning_blocks(
-                    page, _sample, entry, weeks, wanted, dean, colors, abbrevs
-                )
+                _morning_blocks(page, _sample, entry, weeks, wanted, colors, abbrevs)
             )
-            events.extend(
-                _session_tables(page, entry, weeks, wanted, dean, colors, abbrevs)
-            )
-            events.extend(_lecture_tables(page, entry, weeks, wanted))
+            events.extend(_session_tables(page, entry, weeks, wanted, colors, abbrevs))
+            events.extend(_lecture_tables(page, entry, weeks))
     logger.info("Extracted %d matrix events", len(events))
     return events
 
@@ -344,7 +338,7 @@ def _x_overlap(a, b) -> float:
 
 
 def _morning_blocks(
-    page, sampler, entry, weeks, wanted, dean, colors, abbrevs
+    page, sampler, entry, weeks, wanted, colors, abbrevs
 ) -> list[Event]:
     events: list[Event] = []
     for table in _grid_tables(page):
@@ -368,7 +362,7 @@ def _morning_blocks(
             label = " ".join(_crop_text(page, row_boxes[0]).split())
             if not label or label.lower() in ("grupa", "gr."):
                 continue
-            if label != wanted and label != dean:
+            if label != wanted:
                 continue
             for bbox in row_boxes[1:]:
                 best_week = None
@@ -408,7 +402,7 @@ def _morning_blocks(
     return events
 
 
-def _session_tables(page, entry, weeks, wanted, dean, colors, abbrevs) -> list[Event]:
+def _session_tables(page, entry, weeks, wanted, colors, abbrevs) -> list[Event]:
     del colors
     events: list[Event] = []
     bands: list[tuple[int, int]] = []
@@ -438,7 +432,7 @@ def _session_tables(page, entry, weeks, wanted, dean, colors, abbrevs) -> list[E
             label = ((texts[row_index][0] or "") if texts[row_index] else "").strip()
             if not label or label.lower() in ("grupa", "gr.", "gr"):
                 continue
-            if label != wanted and label != dean:
+            if label != wanted:
                 continue
             for col, day_no in enumerate(days):
                 if day_no is None or col + 1 >= len(texts[row_index]):
@@ -476,7 +470,7 @@ def _session_tables(page, entry, weeks, wanted, dean, colors, abbrevs) -> list[E
     return events
 
 
-def _lecture_tables(page, entry, weeks, wanted) -> list[Event]:
+def _lecture_tables(page, entry, weeks) -> list[Event]:
     events: list[Event] = []
     for rows, texts in _iter_grid(page):
         if not texts or len(rows) < 2:

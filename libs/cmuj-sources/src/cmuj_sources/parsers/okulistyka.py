@@ -11,7 +11,7 @@ from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
 from ..catalog import CatalogEntry
-from ..groups import SUB_LETTERS, dean_number, exercise_letter
+from ..groups import SUB_LETTERS, exercise_letter
 
 logger = logging.getLogger(__name__)
 
@@ -71,24 +71,20 @@ def _body_tables(doc: DocxDocument) -> list[tuple[str | None, Table]]:
     return paired
 
 
-def _wanted_letter(subgroup: str | None) -> str | None:
-    return exercise_letter(subgroup)
-
-
 def parse_okulistyka_document(
     path: str,
     entry: CatalogEntry,
     dean_group: str,
-    subgroup: str | None = None,
+    subgroup: str,
 ) -> list[Event]:
-    wanted_dean = dean_number(dean_group)
-    letter = _wanted_letter(subgroup)
+    wanted_dean = dean_group.strip()
+    letter = exercise_letter(subgroup)
     first_year, second_year = _academic_years(entry)
     subject = entry.subject or "Okulistyka"
     document = Document(path)
     events: list[Event] = []
     for table_index, (dean, table) in enumerate(_body_tables(document)):
-        if dean is None or dean_number(dean) != wanted_dean:
+        if dean is None or dean.strip() != wanted_dean:
             continue
         if not table.rows:
             continue
@@ -116,9 +112,8 @@ def parse_okulistyka_document(
                 first = lines[0]
                 sub_match = SUBGROUP_CELL_RE.match(first)
                 if sub_match is not None:
-                    sub = sub_match.group(1)
-                    sub_letter = SUB_LETTERS.get(sub, f"sub{sub}")
-                    if letter is not None and sub_letter != letter:
+                    sub_letter = SUB_LETTERS.get(sub_match.group(1), sub_match.group(1))
+                    if sub_letter != letter:
                         continue
                     supervisor = " ".join(" ".join(lines[1:]).split())
                     events.append(
@@ -145,7 +140,7 @@ def parse_okulistyka_document(
                     sub_letter = SUB_LETTERS.get(
                         scope_match.group(1), scope_match.group(1)
                     )
-                    if letter is not None and sub_letter != letter:
+                    if sub_letter != letter:
                         continue
                     events.append(
                         Event(
@@ -198,13 +193,13 @@ def parse_okulistyka_seminaria(
     entry: CatalogEntry,
     dean_group: str,
 ) -> list[Event]:
-    wanted = dean_number(dean_group)
+    wanted = dean_group.strip()
     first_year, second_year = _academic_years(entry)
     subject = entry.subject or "Okulistyka"
     document = Document(path)
     events: list[Event] = []
     for table_index, (dean, table) in enumerate(_body_tables(document)):
-        if dean is None or dean_number(dean) != wanted:
+        if dean is None or dean.strip() != wanted:
             continue
         if not table.rows:
             continue

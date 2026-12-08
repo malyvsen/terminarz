@@ -112,15 +112,14 @@ class Catalog:
                 )
             seen[scope] = entry.key
 
-    def current_for_group(self, year: str, group: str) -> list[CatalogEntry]:
-        group_text = str(group)
+    def current_for_group(self, year: str, dean_group: str) -> list[CatalogEntry]:
         matching = []
         for entry in self.entries:
             if not entry.current or entry.kind in ("master-index", "kalendarz"):
                 continue
             if entry.year is not None and entry.year != year:
                 continue
-            if not covers(entry.groups, group_text):
+            if not covers(entry.groups, dean_group):
                 continue
             matching.append(entry)
         return matching

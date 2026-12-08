@@ -85,10 +85,11 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
         section = raw["cmuj"]
         if not isinstance(section, dict):
             raise ValueError("Invalid cmuj section: must be a mapping")
-        if "subgroup" not in section or section.get("subgroup") in (None, ""):
+        subgroup = str(section.get("subgroup") or "").strip()
+        if not subgroup:
             raise ValueError("Invalid cmuj section: subgroup is required")
         cmuj = CmujConfig(
-            subgroup=str(section["subgroup"]).strip(),
+            subgroup=subgroup,
             year=str(section.get("year") or "IV"),
             calendar=str(section.get("calendar") or "CMUJ"),
         )
