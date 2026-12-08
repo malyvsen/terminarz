@@ -8,8 +8,6 @@ from datetime import date, datetime
 from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
-from .mapping import FORM_TOKENS, normalize_text
-
 logger = logging.getLogger(__name__)
 
 GROUP_SOURCE_URL = "dziekanat-plany-grup"
@@ -56,8 +54,8 @@ def parse_grid_rows(raw_rows: list[RawGridRow]) -> list[GroupGridRow]:
     return [_parse_row(raw, index) for index, raw in enumerate(raw_rows)]
 
 
-def events_from_grid(rows: list[GroupGridRow], provider: str = "uafm") -> list[Event]:
-    events = [_event_from_row(row, provider) for row in rows]
+def events_from_grid(rows: list[GroupGridRow]) -> list[Event]:
+    events = [_event_from_row(row) for row in rows]
     logger.info("Mapped %d group-grid rows to events", len(events))
     return events
 
@@ -88,9 +86,9 @@ def _parse_row(raw: RawGridRow, index: int) -> GroupGridRow:
     )
 
 
-def _event_from_row(row: GroupGridRow, provider: str) -> Event:
+def _event_from_row(row: GroupGridRow) -> Event:
     label = f"row {row.day} {row.start}-{row.end} {row.title!r}"
-    title = normalize_text(row.title)
+    title = _normalize_text(row.title)
     if not title:
         raise ValueError(f"Empty subject in {label}")
     start = _grid_moment(row.day, row.start, "Czas od", label)
@@ -98,20 +96,20 @@ def _event_from_row(row: GroupGridRow, provider: str) -> Event:
     if end <= start:
         raise ValueError(f"End before start in {label}")
     description_lines: list[str] = []
-    lecturer = normalize_text(row.lecturer)
+    lecturer = _normalize_text(row.lecturer)
     if lecturer:
         description_lines.append(f"Prowadzący: {lecturer}")
-    credit = normalize_text(row.credit)
+    credit = _normalize_text(row.credit)
     if credit:
         description_lines.append(f"Forma zaliczenia: {credit}")
-    _normalize_groups(row.groups, label)
-    notes = normalize_text(row.notes)
-    if notes.lower() == "brak":
+    _validate_groups(row.groups, label)
+    notes = _normalize_text(row.notes)
+    if notes.casefold() == "brak":
         notes = ""
     if notes:
         description_lines.append(f"Uwagi: {notes}")
     return Event(
-        provider=provider,
+        provider="uafm",
         title=title,
         start=start,
         end=end,
@@ -122,28 +120,26 @@ def _event_from_row(row: GroupGridRow, provider: str) -> Event:
             table="grid",
             row=row.day.isoformat(),
         ),
-        location=normalize_text(row.room),
+        location=_normalize_text(row.room),
         description="\n".join(description_lines),
     )
 
 
 def _grid_kind(row: GroupGridRow, subject: str, label: str) -> str:
-    form = normalize_text(row.form)
+    form = _normalize_text(row.form)
     if not form:
         # Event kinds must be non-empty, so form-less rows (e.g. trainings and
         # meetings the grid lists without a teaching form) fall back to the
         # subject instead of a literal empty kind.
         return subject
-    if form.lower() not in FORM_TOKENS:
+    if form.casefold() not in _FORM_TOKENS:
         raise ValueError(f"Unknown grid form {row.form!r} in {label}")
     return form
 
 
-def _normalize_groups(raw: str, label: str) -> str:
-    groups = re.sub(r"\s*,\s*", ", ", normalize_text(raw))
-    if not groups:
+def _validate_groups(raw: str, label: str) -> None:
+    if not _normalize_text(raw):
         raise ValueError(f"Empty groups in {label}")
-    return groups
 
 
 def _grid_moment(day: date, raw: str, field: str, label: str) -> datetime:
@@ -152,3 +148,35 @@ def _grid_moment(day: date, raw: str, field: str, label: str) -> datetime:
     except ValueError:
         raise ValueError(f"Bad {field} {raw!r} in {label}: expected HH:MM") from None
     return moment.replace(year=day.year, month=day.month, day=day.day, tzinfo=WARSAW)
+
+
+def _normalize_text(raw: str | None) -> str:
+    if not raw:
+        return ""
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\n", " ")
+    text = re.sub(r"(\w)-\s+(\w)", r"\1-\2", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+_FORM_TOKENS = {
+    "war",
+    "warsztat",
+    "wyk",
+    "wykład",
+    "wyklad",
+    "ćw",
+    "cw",
+    "ćwiczenia",
+    "cwiczenia",
+    "kon",
+    "konwersatorium",
+    "lab",
+    "laboratorium",
+    "sem",
+    "seminarium",
+    "lek",
+    "lektorat",
+    "proj",
+    "projekt",
+}

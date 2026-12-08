@@ -29,17 +29,17 @@ class FakeBrowser:
     ) -> None:
         self.calls.append(("login", username, password, code_factory(), otp_device))
 
-    def open_group_plan(self) -> None:
-        self.calls.append(("open_group_plan",))
+    def open_plan(self) -> None:
+        self.calls.append(("open_plan",))
 
-    def set_group_date_range(self, start: date, end: date) -> None:
-        self.calls.append(("set_group_date_range", start, end))
+    def set_date_range(self, start: date, end: date) -> None:
+        self.calls.append(("set_date_range", start, end))
 
-    def wait_group_results(self) -> None:
-        self.calls.append(("wait_group_results",))
+    def wait_results(self) -> None:
+        self.calls.append(("wait_results",))
 
-    def group_grid_rows(self) -> list[RawGridRow]:
-        self.calls.append(("group_grid_rows",))
+    def grid_rows(self) -> list[RawGridRow]:
+        self.calls.append(("grid_rows",))
         return self._rows
 
     def quit(self) -> None:
@@ -131,14 +131,14 @@ def test_fetch_group_grid_sequence():
     assert kinds == [
         "open_login",
         "login",
-        "open_group_plan",
-        "set_group_date_range",
-        "wait_group_results",
-        "group_grid_rows",
+        "open_plan",
+        "set_date_range",
+        "wait_results",
+        "grid_rows",
         "quit",
     ]
-    assert browser.calls[2] == ("open_group_plan",)
-    assert browser.calls[3] == ("set_group_date_range", start, end)
+    assert browser.calls[2] == ("open_plan",)
+    assert browser.calls[3] == ("set_date_range", start, end)
     assert isinstance(rows[0], GroupGridRow)
     assert [row.title for row in rows] == [
         "Wymowa",
@@ -165,22 +165,22 @@ def _grid_browser(payload):
     return browser
 
 
-def test_group_grid_rows_converts_payload():
+def test_grid_rows_converts_payload():
     browser = _grid_browser(
         {"rows": [{"header": DEC_16, "cells": list(_raw_cells())}]},
     )
-    (row,) = browser.group_grid_rows()
+    (row,) = browser.grid_rows()
     assert row.header == DEC_16
     assert row.cells[3] == "Wymowa"
 
 
-def test_group_grid_rows_reports_extraction_error():
+def test_grid_rows_reports_extraction_error():
     browser = _grid_browser({"error": "grid table is missing"})
     with pytest.raises(RuntimeError, match="grid table is missing"):
-        browser.group_grid_rows()
+        browser.grid_rows()
 
 
-def test_group_grid_rows_rejects_malformed_row():
+def test_grid_rows_rejects_malformed_row():
     browser = _grid_browser({"rows": [{"header": DEC_16, "cells": "nope"}]})
     with pytest.raises(RuntimeError, match="malformed"):
-        browser.group_grid_rows()
+        browser.grid_rows()

@@ -58,10 +58,10 @@ class Browser(Protocol):
         code_factory: Callable[[], str],
         otp_device: str | None = None,
     ) -> None: ...
-    def open_group_plan(self) -> None: ...
-    def set_group_date_range(self, start: date, end: date) -> None: ...
-    def wait_group_results(self) -> None: ...
-    def group_grid_rows(self) -> list[RawGridRow]: ...
+    def open_plan(self) -> None: ...
+    def set_date_range(self, start: date, end: date) -> None: ...
+    def wait_results(self) -> None: ...
+    def grid_rows(self) -> list[RawGridRow]: ...
     def quit(self) -> None: ...
 
 
@@ -121,15 +121,13 @@ def fetch_group_grid(
     try:
         browser = _logged_in(credentials, make_browser, code_for)
         logger.info("Opening group plan")
-        browser.open_group_plan()
-        logger.info(
-            "Setting group date range %s to %s", start.isoformat(), end.isoformat()
-        )
-        browser.set_group_date_range(start, end)
-        browser.wait_group_results()
-        logger.info("Reading group grid rows")
-        rows = parse_grid_rows(browser.group_grid_rows())
-        logger.info("Scraped %d group grid rows", len(rows))
+        browser.open_plan()
+        logger.info("Setting date range %s to %s", start.isoformat(), end.isoformat())
+        browser.set_date_range(start, end)
+        browser.wait_results()
+        logger.info("Reading grid rows")
+        rows = parse_grid_rows(browser.grid_rows())
+        logger.info("Scraped %d grid rows", len(rows))
         return rows
     finally:
         if browser is not None:
@@ -298,16 +296,16 @@ class FirefoxBrowser:
                 f"{self._keycloak_error() or self._driver.current_url}"
             ) from exc
 
-    def open_group_plan(self) -> None:
+    def open_plan(self) -> None:
         self._driver.get(GROUP_PLAN_URL)
 
-    def set_group_date_range(self, start: date, end: date) -> None:
-        self._set_range(start, end, "FiltrujDane(window.gridViewPlanyGrup, null);")
+    def set_date_range(self, start: date, end: date) -> None:
+        self._set_range(start, end)
 
-    def wait_group_results(self) -> None:
-        self._wait_grid_settled("gridViewPlanyGrup", "Group plan")
+    def wait_results(self) -> None:
+        self._wait_settled()
 
-    def group_grid_rows(self) -> list[RawGridRow]:
+    def grid_rows(self) -> list[RawGridRow]:
         payload = self._driver.execute_script(_GRID_ROWS_JS)
         if not isinstance(payload, dict) or "rows" not in payload:
             error = payload.get("error") if isinstance(payload, dict) else payload
@@ -324,7 +322,7 @@ class FirefoxBrowser:
             rows.append(RawGridRow(header=item["header"], cells=tuple(item["cells"])))
         return rows
 
-    def _set_range(self, start: date, end: date, filtruj_js: str) -> None:
+    def _set_range(self, start: date, end: date) -> None:
         for name, day in (("DataOd", start), ("DataDo", end)):
             read_back = self._driver.execute_script(
                 "var control = ASPxClientControl.GetControlCollection()"
@@ -341,16 +339,16 @@ class FirefoxBrowser:
                 raise ValueError(
                     f"Date editor {name} did not keep {day.isoformat()}: {read_back!r}"
                 )
-        self._driver.execute_script(filtruj_js)
+        self._driver.execute_script("FiltrujDane(window.gridViewPlanyGrup, null);")
 
-    def _wait_grid_settled(self, grid_object: str, label: str) -> None:
+    def _wait_settled(self) -> None:
         from selenium.common.exceptions import TimeoutException
 
         try:
             self._wait(5).until(
                 lambda driver: driver.execute_script(
-                    f"return (typeof {grid_object} !== 'undefined')"
-                    f" && {grid_object}.InCallback();"
+                    "return (typeof gridViewPlanyGrup !== 'undefined')"
+                    " && gridViewPlanyGrup.InCallback();"
                 )
             )
         except TimeoutException:
@@ -358,8 +356,8 @@ class FirefoxBrowser:
         try:
             self._wait(60).until(
                 lambda driver: driver.execute_script(
-                    f"if (typeof {grid_object} === 'undefined'"
-                    f" || {grid_object}.InCallback()) return false;"
+                    "if (typeof gridViewPlanyGrup === 'undefined'"
+                    " || gridViewPlanyGrup.InCallback()) return false;"
                     "var text = document.body ? document.body.innerText : '';"
                     "return text.indexOf('Data Zajęć:') !== -1"
                     " || text.indexOf('Brak danych do wyświetlania') !== -1;"
@@ -367,7 +365,7 @@ class FirefoxBrowser:
             )
         except TimeoutException as exc:
             raise RuntimeError(
-                f"{label} results never settled for the requested range"
+                "Group plan results never settled for the requested range"
             ) from exc
 
     def quit(self) -> None:

@@ -44,7 +44,7 @@ def _dec16_rows():
     ]
 
 
-def test_collects_grid_rows_once(tmp_path):
+def test_collects_grid_rows_once():
     seen = {}
 
     def _group(start, end):
@@ -54,7 +54,6 @@ def test_collects_grid_rows_once(tmp_path):
     events = collect_uafm(
         date(2026, 12, 16),
         date(2026, 12, 16),
-        tmp_path,
         _config(),
         group_fetcher=_group,
     )
@@ -70,7 +69,7 @@ def test_collects_grid_rows_once(tmp_path):
     assert all("Grupy:" not in event.description for event in events)
 
 
-def test_group_failure_aborts(tmp_path):
+def test_group_failure_aborts():
     def _fail_group(start, end):
         raise RuntimeError("no network")
 
@@ -78,7 +77,6 @@ def test_group_failure_aborts(tmp_path):
         collect_uafm(
             date(2026, 12, 16),
             date(2026, 12, 16),
-            tmp_path,
             _config(),
             group_fetcher=_fail_group,
         )

@@ -3,7 +3,6 @@
 import logging
 from collections.abc import Callable
 from datetime import date
-from pathlib import Path
 
 from providers_config import UafmConfig
 from schedule_types import Event
@@ -22,11 +21,9 @@ __all__ = ["collect_uafm"]
 def collect_uafm(
     start: date,
     end: date,
-    state_dir: Path,
     uafm_config: UafmConfig,
     group_fetcher: Callable[[date, date], list[GroupGridRow]] | None = None,
 ) -> list[Event]:
-    _ = state_dir
     try:
         if group_fetcher is not None:
             rows = group_fetcher(start, end)

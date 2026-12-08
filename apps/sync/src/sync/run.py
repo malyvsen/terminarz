@@ -114,7 +114,7 @@ def run_providers(
     config: ProvidersConfig,
     options: RunOptions,
     service_factory: Callable[[Path], object] | None = None,
-    uafm_fetcher: Callable[[date, date, Path], list[Event]] | None = None,
+    uafm_fetcher: Callable[[date, date], list[Event]] | None = None,
     cmuj_fetcher: Callable[[CatalogEntry], Path] | None = None,
     cmuj_parser: Callable[
         [str, CatalogEntry, TeachingWeeks, str, str | None, datetime], list[Event]
@@ -143,13 +143,11 @@ def run_providers(
                 events = uafm_fetcher(
                     window_start.date(),
                     (window_end - timedelta(days=1)).date(),
-                    options.state_dir,
                 )
             else:
                 events = collect_uafm(
                     window_start.date(),
                     (window_end - timedelta(days=1)).date(),
-                    options.state_dir,
                     config.uafm,
                 )
             collected[provider] = _Collected(

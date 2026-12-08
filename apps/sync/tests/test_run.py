@@ -299,7 +299,7 @@ def test_uafm_failure_aborts(tmp_path):
     options = RunOptions(providers=("uafm",), state_dir=tmp_path, now=NOW)
     service = FakeService()
 
-    def _fail(start, end, state_dir):
+    def _fail(start, end):
         raise RuntimeError("UAFM group plan fetch failed: no network")
 
     with pytest.raises(RuntimeError, match="UAFM"):
@@ -385,7 +385,7 @@ def _uafm_run(tmp_path, service, overrides, fetched):
         config,
         options,
         service_factory=lambda d: service,
-        uafm_fetcher=lambda start, end, state_dir: list(fetched),
+        uafm_fetcher=lambda start, end: list(fetched),
     )
 
 
