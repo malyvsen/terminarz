@@ -105,6 +105,11 @@ class _OverrideService:
         return getattr(self._inner, name)
 
 
+def _log_provider_section(provider: str) -> None:
+    logger.info("")
+    logger.info("--- %s ---", provider)
+
+
 def run_providers(
     config: ProvidersConfig,
     options: RunOptions,
@@ -131,6 +136,7 @@ def run_providers(
 
     collected: dict[str, _Collected] = {}
     for provider in selected:
+        _log_provider_section(provider)
         if provider == "uafm":
             assert config.uafm is not None
             events = collect_uafm(
@@ -195,6 +201,7 @@ def run_providers(
         )
     results: dict[str, SyncResult] = {}
     for provider in selected:
+        _log_provider_section(provider)
         wanted = collected[provider]
         service = make_service(options.state_dir)
         if options.calendar_id is not None:
