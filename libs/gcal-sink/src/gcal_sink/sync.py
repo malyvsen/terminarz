@@ -198,11 +198,4 @@ def sync_events(
             else:
                 logger.info("Deleted on %s", _describe_resource(resource))
 
-    logger.info(
-        "Sync %s: inserted %d, updated %d, deleted %d",
-        provider,
-        inserted,
-        updated,
-        deleted,
-    )
     return SyncResult(inserted=inserted, updated=updated, deleted=deleted)

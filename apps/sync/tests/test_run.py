@@ -247,6 +247,63 @@ def test_dry_run_performs_no_writes(tmp_path):
     assert service.writes == 0
 
 
+def test_dry_run_summary_says_would_insert(tmp_path, caplog):
+    import logging
+
+    catalog = Catalog(entries=(_catalog_entry("rel"),))
+    config = ProvidersConfig(cmuj=CmujConfig(year="IV", subgroup="8.2"))
+    options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW, dry_run=True)
+    service = FakeService()
+    with caplog.at_level(logging.INFO):
+        results = run_providers(
+            config,
+            options,
+            service_factory=lambda d: service,
+            cmuj_fetcher=lambda entry: tmp_path / "f.xlsx",
+            cmuj_parser=lambda *a, **k: [_event()],
+            cmuj_catalog=catalog,
+        )
+    assert results["cmuj"].inserted == 1
+    assert service.writes == 0
+    messages = [record.getMessage() for record in caplog.records]
+    summaries = [
+        message
+        for message in messages
+        if message.startswith("cmuj:") and "would insert" in message.lower()
+    ]
+    assert len(summaries) == 1
+    assert "inserted" not in summaries[0].lower()
+    assert not any(message.startswith("Sync cmuj:") for message in messages)
+
+
+def test_real_run_summary_appears_once(tmp_path, caplog):
+    import logging
+
+    catalog = Catalog(entries=(_catalog_entry("rel"),))
+    config = ProvidersConfig(cmuj=CmujConfig(year="IV", subgroup="8.2"))
+    options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
+    service = FakeService()
+    with caplog.at_level(logging.INFO):
+        results = run_providers(
+            config,
+            options,
+            service_factory=lambda d: service,
+            cmuj_fetcher=lambda entry: tmp_path / "f.xlsx",
+            cmuj_parser=lambda *a, **k: [_event()],
+            cmuj_catalog=catalog,
+        )
+    assert results["cmuj"].inserted == 1
+    assert service.writes > 0
+    messages = [record.getMessage() for record in caplog.records]
+    summaries = [
+        message
+        for message in messages
+        if message.startswith("cmuj:") and "inserted" in message
+    ]
+    assert len(summaries) == 1
+    assert not any("Sync cmuj:" in message for message in messages)
+
+
 def test_uafm_failure_aborts(tmp_path):
     config = ProvidersConfig(uafm=_uafm_config())
     options = RunOptions(providers=("uafm",), state_dir=tmp_path, now=NOW)
