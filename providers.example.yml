@@ -6,6 +6,8 @@ uafm:
   # username: ""
   # password: ""
   # totp_secret: ""
+  # Keycloak OTP device label when several credentials exist.
+  # otp_device: "terminarz"
 
 cmuj:
   calendar: CMUJ

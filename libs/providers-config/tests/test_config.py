@@ -48,3 +48,41 @@ def test_credentials_are_stripped(tmp_path):
     assert config.uafm.username == "student1"
     assert config.uafm.password == "secret"
     assert config.uafm.totp_secret == "JBSWY3DPEHPK3PXP"
+
+
+def test_otp_device_present(tmp_path):
+    _write_providers(
+        tmp_path,
+        "uafm:\n"
+        "  username: student1\n"
+        "  password: secret\n"
+        "  totp_secret: JBSW\n"
+        '  otp_device: "  terminarz  "\n',
+    )
+    config = load_providers(tmp_path)
+    assert config.uafm is not None
+    assert config.uafm.otp_device == "terminarz"
+
+
+def test_otp_device_absent(tmp_path):
+    _write_providers(
+        tmp_path,
+        "uafm:\n  username: student1\n  password: secret\n  totp_secret: JBSW\n",
+    )
+    config = load_providers(tmp_path)
+    assert config.uafm is not None
+    assert config.uafm.otp_device is None
+
+
+def test_otp_device_blank(tmp_path):
+    _write_providers(
+        tmp_path,
+        "uafm:\n"
+        "  username: student1\n"
+        "  password: secret\n"
+        "  totp_secret: JBSW\n"
+        '  otp_device: "   "\n',
+    )
+    config = load_providers(tmp_path)
+    assert config.uafm is not None
+    assert config.uafm.otp_device is None

@@ -23,6 +23,7 @@ class UafmConfig:
     password: str
     totp_secret: str
     calendar: str = "UAFM"
+    otp_device: str | None = None
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,11 @@ def _required_text(section: dict, key: str, path: Path, *, spaceless=False) -> s
     return text
 
 
+def _optional_text(section: dict, key: str) -> str | None:
+    text = str(section.get(key) or "").strip()
+    return text or None
+
+
 def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig:
     path = Path(state_dir) / PROVIDERS_FILENAME
     if not path.exists():
@@ -74,6 +80,7 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             password=_required_text(section, "password", path),
             totp_secret=_required_text(section, "totp_secret", path, spaceless=True),
             calendar=str(section.get("calendar") or "UAFM"),
+            otp_device=_optional_text(section, "otp_device"),
         )
     if "cmuj" in raw and raw["cmuj"] is not None:
         section = raw["cmuj"]
