@@ -12,5 +12,4 @@ uafm:
 cmuj:
   calendar: CMUJ
   year: "IV"
-  # Canonical subgroup N.M[.K]; dean 8, okulistyka 2, neurology 8B are derived.
   subgroup: "8.2"
