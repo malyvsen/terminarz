@@ -183,7 +183,7 @@ def test_match_start_round_trip(tmp_path):
 
 
 @pytest.mark.parametrize("clock", ['"25:00"', '"nope"', "12", "750"])
-def test_bad_start_clock_fails_fast(tmp_path, clock):
+def test_bad_match_start_clock_fails_fast(tmp_path, clock):
     _write_providers(
         tmp_path,
         _uafm_header() + "  overrides:\n"
@@ -270,7 +270,7 @@ def test_add_drop_conflict_fails_fast(tmp_path):
 
 
 @pytest.mark.parametrize("clock", ['"25:00"', '"nope"', "12", "750"])
-def test_bad_clock_fails_fast(tmp_path, clock):
+def test_bad_add_start_clock_fails_fast(tmp_path, clock):
     _write_providers(
         tmp_path,
         _uafm_header() + "  overrides:\n"

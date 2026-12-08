@@ -86,10 +86,7 @@ def matches(event: Event, matcher: EventMatcher) -> bool:
     if matcher.weekday is not None and day.weekday() != matcher.weekday:
         return False
     if matcher.start is not None:
-        wall_start = to_warsaw(event.start).time()
-        if wall_start.tzinfo is not None:
-            wall_start = wall_start.replace(tzinfo=None)
-        if wall_start != _naive_clock(matcher.start):
+        if to_warsaw(event.start).time() != _naive_clock(matcher.start):
             return False
     return True
 

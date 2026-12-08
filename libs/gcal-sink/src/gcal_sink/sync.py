@@ -108,15 +108,10 @@ def sync_events(
     for event in wanted_events:
         if event.provider != provider:
             raise ValueError(f"event provider {event.provider} != {provider}")
-    seen_wanted: set[str] = set()
-    deduped: list[Event] = []
+    wanted_by_stable: dict[str, Event] = {}
     for event in wanted_events:
-        sid = stable_id(event)
-        if sid in seen_wanted:
-            continue
-        seen_wanted.add(sid)
-        deduped.append(event)
-    wanted_events = deduped
+        wanted_by_stable.setdefault(stable_id(event), event)
+    wanted_events = list(wanted_by_stable.values())
     moment = ensure_aware(now) if now is not None else now_warsaw()
     ensure_aware(window_start)
     ensure_aware(window_end)
@@ -127,12 +122,8 @@ def sync_events(
         logger.info("Dry run: would insert %d events", total)
         return SyncResult(inserted=total, updated=0, deleted=0)
 
-    if wanted_events:
-        list_start = min([window_start, *(e.start for e in wanted_events)])
-        list_end = max([window_end, *(e.end for e in wanted_events)])
-    else:
-        list_start = window_start
-        list_end = window_end
+    list_start = min([window_start, *(e.start for e in wanted_events)])
+    list_end = max([window_end, *(e.end for e in wanted_events)])
     time_min = list_start.isoformat()
     time_max = list_end.isoformat()
     owned = [
@@ -141,20 +132,16 @@ def sync_events(
 
     owned_by_stable: dict[str, dict] = {}
     duplicate_extra_ids: set[str] = set()
-    seen_stable: set[str] = set()
-    for resource in owned:
-        sid = owned_stable_id(resource)
-        if sid is None:
-            continue
-        if sid in seen_stable:
-            resource_id = resource.get("id")
-            if isinstance(resource_id, str):
-                duplicate_extra_ids.add(resource_id)
-        else:
-            seen_stable.add(sid)
-            owned_by_stable[sid] = resource
     owned_by_start_hash: dict[tuple[str, str], dict] = {}
     for resource in owned:
+        sid = owned_stable_id(resource)
+        if sid is not None:
+            if sid in owned_by_stable:
+                resource_id = resource.get("id")
+                if isinstance(resource_id, str):
+                    duplicate_extra_ids.add(resource_id)
+            else:
+                owned_by_stable[sid] = resource
         start = _resource_start(resource)
         hashed = _resource_hash(resource)
         if start is not None and hashed is not None:
@@ -208,10 +195,10 @@ def sync_events(
             resource_id = resource.get("id")
             if isinstance(resource_id, str) and resource_id in matched_ids:
                 continue
-            if owned_stable_id(resource) in wanted_sids and (
-                not isinstance(resource_id, str)
-                or resource_id not in duplicate_extra_ids
-            ):
+            is_duplicate_extra = (
+                isinstance(resource_id, str) and resource_id in duplicate_extra_ids
+            )
+            if owned_stable_id(resource) in wanted_sids and not is_duplicate_extra:
                 continue
             if prune_filter is not None and not prune_filter(resource):
                 continue
