@@ -9,19 +9,51 @@ from urllib.parse import urlparse
 
 from .credentials import Credentials
 from .download import download_export
+from .group_grid import GroupGridRow, RawGridRow, parse_grid_rows
 
 logger = logging.getLogger(__name__)
 
 LOGIN_URL = "https://dziekanat.uafm.edu.pl/LogowanieOidc"
 SCHEDULE_SEARCH_URL = "https://dziekanat.uafm.edu.pl/Plany/PlanyStudentow"
+GROUP_PLAN_URL = "https://dziekanat.uafm.edu.pl/Plany/PlanyGrup"
 EXPORT_URL = "https://dziekanat.uafm.edu.pl/Plany/WydrukStudentaical"
+
+# Reads the rendered PlanyGrup grid in document order: each data row is
+# returned with its owning `Data Zajęć` group header and its twelve `dx-wrap`
+# cells (hidden scheduling columns included via textContent, since innerText
+# drops visually hidden cells). Header rows carry no `dx-wrap` cells, and the
+# indent/adaptive cells carry none either, so `td.dx-wrap` selects exactly the
+# data cells.
+_GRID_ROWS_JS = """
+return (() => {
+  const table = document.getElementById('gridViewPlanyGrup_DXMainTable');
+  if (!table) return {error: 'grid table is missing'};
+  const rows = [];
+  let header = null;
+  for (const tr of table.querySelectorAll('tr')) {
+    const id = tr.id || '';
+    if (id.indexOf('gridViewPlanyGrup_DXGroupRow') === 0) {
+      header = tr.textContent.trim();
+    } else if (id.indexOf('gridViewPlanyGrup_DXDataRow') === 0) {
+      if (header === null) return {error: 'data row without a date header'};
+      const cells = Array.from(
+        tr.querySelectorAll('td.dx-wrap'), (td) => td.textContent
+      );
+      rows.push({header: header, cells: cells});
+    }
+  }
+  return {rows: rows};
+})();
+"""
 
 __all__ = [
     "EXPORT_URL",
+    "GROUP_PLAN_URL",
     "LOGIN_URL",
     "SCHEDULE_SEARCH_URL",
     "Browser",
     "choose_otp_device",
+    "fetch_group_grid",
     "fetch_timetable_ical",
 ]
 
@@ -38,6 +70,10 @@ class Browser(Protocol):
     def open_schedule_search(self) -> None: ...
     def set_date_range(self, start: date, end: date) -> None: ...
     def wait_results(self) -> None: ...
+    def open_group_plan(self, group_id: int) -> None: ...
+    def set_group_date_range(self, start: date, end: date) -> None: ...
+    def wait_group_results(self) -> None: ...
+    def group_grid_rows(self) -> list[RawGridRow]: ...
     def session_cookies(self) -> list[dict]: ...
     def quit(self) -> None: ...
 
@@ -96,6 +132,44 @@ def fetch_timetable_ical(
         browser.wait_results()
         logger.info("Downloading iCal export")
         return download_export(browser.session_cookies(), EXPORT_URL, dest)
+    finally:
+        if browser is not None:
+            browser.quit()
+
+
+def fetch_group_grid(
+    start: date,
+    end: date,
+    group_id: int,
+    credentials: Credentials,
+    browser_factory: Callable[[], Browser] | None = None,
+    code_generator: Callable[[str], str] | None = None,
+) -> list[GroupGridRow]:
+    make_browser = browser_factory or FirefoxBrowser
+    code_for = code_generator or _default_code
+    browser: Browser | None = None
+    try:
+        browser = make_browser()
+        logger.info("Opening dziekanat login")
+        browser.open_login()
+        logger.info("Logging in as %s", credentials.username)
+        browser.login(
+            credentials.username,
+            credentials.password,
+            lambda: code_for(credentials.totp_secret),
+            credentials.otp_device,
+        )
+        logger.info("Opening group plan %d", group_id)
+        browser.open_group_plan(group_id)
+        logger.info(
+            "Setting group date range %s to %s", start.isoformat(), end.isoformat()
+        )
+        browser.set_group_date_range(start, end)
+        browser.wait_group_results()
+        logger.info("Reading group grid rows")
+        rows = parse_grid_rows(browser.group_grid_rows())
+        logger.info("Scraped %d group grid rows for group %d", len(rows), group_id)
+        return rows
     finally:
         if browser is not None:
             browser.quit()
@@ -267,6 +341,47 @@ class FirefoxBrowser:
         self._driver.get(SCHEDULE_SEARCH_URL)
 
     def set_date_range(self, start: date, end: date) -> None:
+        self._set_range(
+            "gridViewPlanyStudentow", start, end, "FiltrujDane(gridViewPlanyStudentow);"
+        )
+
+    def wait_results(self) -> None:
+        self._wait_grid_settled("gridViewPlanyStudentow", "Student plan")
+
+    def open_group_plan(self, group_id: int) -> None:
+        self._driver.get(f"{GROUP_PLAN_URL}/{group_id}")
+
+    def set_group_date_range(self, start: date, end: date) -> None:
+        self._set_range(
+            "gridViewPlanyGrup",
+            start,
+            end,
+            "FiltrujDane(window.gridViewPlanyGrup, null);",
+        )
+
+    def wait_group_results(self) -> None:
+        self._wait_grid_settled("gridViewPlanyGrup", "Group plan")
+
+    def group_grid_rows(self) -> list[RawGridRow]:
+        payload = self._driver.execute_script(_GRID_ROWS_JS)
+        if not isinstance(payload, dict) or "rows" not in payload:
+            error = payload.get("error") if isinstance(payload, dict) else payload
+            raise RuntimeError(f"Group grid extraction failed: {error!r}")
+        rows: list[RawGridRow] = []
+        for index, item in enumerate(payload["rows"]):
+            if (
+                not isinstance(item, dict)
+                or not isinstance(item.get("header"), str)
+                or not isinstance(item.get("cells"), list)
+                or not all(isinstance(cell, str) for cell in item["cells"])
+            ):
+                raise RuntimeError(f"Group grid row #{index} is malformed: {item!r}")
+            rows.append(RawGridRow(header=item["header"], cells=tuple(item["cells"])))
+        return rows
+
+    def _set_range(
+        self, grid_object: str, start: date, end: date, filtruj_js: str
+    ) -> None:
         for name, day in (("DataOd", start), ("DataDo", end)):
             read_back = self._driver.execute_script(
                 "var control = ASPxClientControl.GetControlCollection()"
@@ -283,16 +398,16 @@ class FirefoxBrowser:
                 raise ValueError(
                     f"Date editor {name} did not keep {day.isoformat()}: {read_back!r}"
                 )
-        self._driver.execute_script("FiltrujDane(gridViewPlanyStudentow);")
+        self._driver.execute_script(filtruj_js)
 
-    def wait_results(self) -> None:
+    def _wait_grid_settled(self, grid_object: str, label: str) -> None:
         from selenium.common.exceptions import TimeoutException
 
         try:
             self._wait(5).until(
                 lambda driver: driver.execute_script(
-                    "return (typeof gridViewPlanyStudentow !== 'undefined')"
-                    " && gridViewPlanyStudentow.InCallback();"
+                    f"return (typeof {grid_object} !== 'undefined')"
+                    f" && {grid_object}.InCallback();"
                 )
             )
         except TimeoutException:
@@ -300,8 +415,8 @@ class FirefoxBrowser:
         try:
             self._wait(60).until(
                 lambda driver: driver.execute_script(
-                    "if (typeof gridViewPlanyStudentow === 'undefined'"
-                    " || gridViewPlanyStudentow.InCallback()) return false;"
+                    f"if (typeof {grid_object} === 'undefined'"
+                    f" || {grid_object}.InCallback()) return false;"
                     "var text = document.body ? document.body.innerText : '';"
                     "return text.indexOf('Data Zajęć:') !== -1"
                     " || text.indexOf('Brak danych do wyświetlania') !== -1;"
@@ -309,7 +424,7 @@ class FirefoxBrowser:
             )
         except TimeoutException as exc:
             raise RuntimeError(
-                "Student plan results never settled for the requested range"
+                f"{label} results never settled for the requested range"
             ) from exc
 
     def session_cookies(self) -> list[dict]:

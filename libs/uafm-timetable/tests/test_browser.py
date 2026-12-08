@@ -5,6 +5,7 @@ import pytest
 import uafm_timetable.browser as browser_module
 from uafm_timetable.browser import choose_otp_device, fetch_timetable_ical
 from uafm_timetable.credentials import Credentials
+from uafm_timetable.group_grid import RawGridRow
 
 
 class FakeBrowser:
@@ -34,6 +35,19 @@ class FakeBrowser:
 
     def wait_results(self) -> None:
         self.calls.append(("wait_results",))
+
+    def open_group_plan(self, group_id: int) -> None:
+        self.calls.append(("open_group_plan", group_id))
+
+    def set_group_date_range(self, start: date, end: date) -> None:
+        self.calls.append(("set_group_date_range", start, end))
+
+    def wait_group_results(self) -> None:
+        self.calls.append(("wait_group_results",))
+
+    def group_grid_rows(self) -> list[RawGridRow]:
+        self.calls.append(("group_grid_rows",))
+        return []
 
     def session_cookies(self) -> list[dict]:
         self.calls.append(("session_cookies",))
