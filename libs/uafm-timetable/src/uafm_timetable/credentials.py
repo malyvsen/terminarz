@@ -10,3 +10,4 @@ class Credentials:
     username: str
     password: str
     totp_secret: str
+    otp_device: str | None = None

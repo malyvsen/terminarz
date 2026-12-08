@@ -1,4 +1,4 @@
-"""UAFM collection: download the PDF export, parse it, map to events."""
+"""UAFM collection: download the iCal export, parse it, map to events."""
 
 import logging
 from collections.abc import Callable
@@ -23,17 +23,18 @@ def collect_uafm(
 ) -> list[Event]:
     if fetcher is not None:
         return fetcher(start, end, state_dir)
-    from uafm_timetable import fetch_timetable_pdf
+    from uafm_timetable import fetch_timetable_ical
 
-    dest = state_dir / "downloads" / "uafm-timetable.pdf"
+    dest = state_dir / "downloads" / "uafm-timetable.ics"
     dest.parent.mkdir(parents=True, exist_ok=True)
     credentials = Credentials(
         username=uafm_config.username,
         password=uafm_config.password,
         totp_secret=uafm_config.totp_secret,
+        otp_device=uafm_config.otp_device,
     )
     try:
-        fetch_timetable_pdf(start, end, dest, credentials=credentials)
+        fetch_timetable_ical(start, end, dest, credentials=credentials)
     except Exception as exc:
         raise RuntimeError(f"UAFM download failed: {exc}") from exc
     try:
