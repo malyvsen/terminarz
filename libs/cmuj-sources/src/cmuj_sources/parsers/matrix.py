@@ -42,6 +42,7 @@ __all__ = [
     "extract_matrix_events",
     "is_skip_text",
     "parse_session_band",
+    "parse_session_bands",
     "parse_week_header",
     "repair_vertical_text",
     "weekday_number",
@@ -73,11 +74,13 @@ def parse_week_header(cell: str) -> int | None:
     return int(text) if re.fullmatch(r"\d+", text) else None
 
 
+def parse_session_bands(text: str) -> list[tuple[int, int]]:
+    return [(int(start), int(end)) for start, end in BAND_RE.findall(text)]
+
+
 def parse_session_band(text: str) -> tuple[int, int] | None:
-    match = BAND_RE.search(text)
-    if not match:
-        return None
-    return (int(match.group(1)), int(match.group(2)))
+    bands = parse_session_bands(text)
+    return bands[0] if bands else None
 
 
 def weekday_number(name: str) -> int | None:
@@ -152,9 +155,11 @@ def _iter_grid(page):
         try:
             rows = table.rows
             texts = table.extract() or []
+            bbox = table.bbox
         except Exception:
             continue
-        yield (rows, texts)
+        x0 = bbox[0] if bbox else 0.0
+        yield (rows, texts, x0)
 
 
 def _words_in(page, bbox) -> list[dict]:
@@ -196,7 +201,7 @@ def parse_legend(page, sampler) -> tuple[dict, dict[str, str]]:
         words = page.extract_words() or []
     except Exception:
         words = []
-    for rows, texts in _iter_grid(page):
+    for rows, texts, _x0 in _iter_grid(page):
         if not rows or len(rows) < 2:
             continue
         boxes = _row_cells(rows)
@@ -415,11 +420,10 @@ def _session_tables(page, entry, weeks, wanted, colors, abbrevs) -> list[Event]:
     except Exception:
         lines = []
     for line in lines:
-        band = parse_session_band(line)
-        if band is not None:
-            bands.append(band)
+        bands.extend(parse_session_bands(line))
     band_index = 0
-    for rows, texts in _iter_grid(page):
+    tables = sorted(_iter_grid(page), key=lambda item: item[2])
+    for rows, texts, _x0 in tables:
         if not texts or len(rows) < 2:
             continue
         header = [(cell or "").strip().lower() for cell in texts[0]]
@@ -476,7 +480,7 @@ def _session_tables(page, entry, weeks, wanted, colors, abbrevs) -> list[Event]:
 
 def _lecture_tables(page, entry, weeks) -> list[Event]:
     events: list[Event] = []
-    for rows, texts in _iter_grid(page):
+    for rows, texts, _x0 in _iter_grid(page):
         if not texts or len(rows) < 2:
             continue
         header = [(cell or "").strip().lower() for cell in texts[0]]

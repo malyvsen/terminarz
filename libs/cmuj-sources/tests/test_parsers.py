@@ -18,6 +18,7 @@ from cmuj_sources import (
     parse_okulistyka_document,
     parse_okulistyka_seminaria,
     parse_session_band,
+    parse_session_bands,
     parse_source_file,
     parse_subgroup,
     parse_week_header,
@@ -74,6 +75,15 @@ def test_matrix_helpers():
     assert parse_week_header("") is None
     assert parse_session_band("tydzień 1-7") == (1, 7)
     assert parse_session_band("nothing") is None
+    assert parse_session_bands(
+        "tydzień 1-7 tydzień 8-15 tydzień 20-26 tydzień 27-34"
+    ) == [
+        (1, 7),
+        (8, 15),
+        (20, 26),
+        (27, 34),
+    ]
+    assert parse_session_bands("nothing") == []
     assert weekday_number("Śr") == 2
     assert weekday_number("Pt") == 4
     assert weekday_number("Xx") is None
@@ -183,6 +193,54 @@ def test_matrix_medycyna_rodzinna_starts_at_0730(tmp_path):
     assert all((e.start.hour, e.start.minute) == (7, 30) for e in rodzinna)
     assert all((e.start.hour, e.start.minute) == (8, 0) for e in other)
     assert all((e.end.hour, e.end.minute) == (13, 30) for e in blocks)
+
+
+def _matrix_multiband_pdf(path):
+    doc = SimpleDocTemplate(str(path), pagesize=landscape(A4))
+    style = getSampleStyleSheet()["Normal"]
+    inner_style = TableStyle([("GRID", (0, 0), (-1, -1), 1, colors.black)])
+    left = Table(
+        [["Gr.", "Wt", "Sr"], ["8", "", "EBM"]],
+        colWidths=[60, 60, 60],
+        style=inner_style,
+    )
+    right = Table(
+        [["Gr.", "Wt", "Sr"], ["8", "PM", ""]],
+        colWidths=[60, 60, 60],
+        style=inner_style,
+    )
+    doc.build(
+        [
+            Paragraph(
+                "tydzień 1-7 tydzień 8-15 tydzień 20-26 tydzień 27-34",
+                style=style,
+            ),
+            Table([[left, right]], colWidths=[250, 250]),
+        ]
+    )
+
+
+def test_matrix_multiband_sessions(tmp_path):
+    path = tmp_path / "matrix-multiband.pdf"
+    _matrix_multiband_pdf(path)
+    entry = _entry(
+        kind="rotation-matrix",
+        groups=(),
+        subject_codes={"EBM": "Ebm Subject", "PM": "Pm Subject"},
+    )
+    events = extract_matrix_events(str(path), entry, WEEKS, "8")
+    sessions = [e for e in events if e.kind == "session"]
+    by_description = {e.description for e in sessions}
+    assert "Afternoon session weeks 1-7" in by_description
+    assert "Afternoon session weeks 8-15" in by_description
+    left_band = [e for e in sessions if e.subject == "Ebm Subject"]
+    right_band = [e for e in sessions if e.subject == "Pm Subject"]
+    assert left_band and all(
+        e.description == "Afternoon session weeks 1-7" for e in left_band
+    )
+    assert right_band and all(
+        e.description == "Afternoon session weeks 8-15" for e in right_band
+    )
 
 
 def _neuro_book(path):
