@@ -1,22 +1,22 @@
-from datetime import date
+import logging
+from dataclasses import replace
+from datetime import date, time
 
 import pytest
 from uj_open import (
     Judgment,
+    RawEvent,
     WeeklyRecurrence,
     build_prompt,
     collect_uj_open,
     detail_url,
     events_for_judged,
+    load_cache,
     parse_judgment,
 )
-from uj_open.judging import load_cache
-from uj_open.models import RawEvent
 
 
 def _raw(article_id: str = "1", **overrides: object) -> RawEvent:
-    from dataclasses import replace
-
     base = RawEvent(
         article_id=article_id,
         url=detail_url(article_id),
@@ -113,7 +113,6 @@ def test_bad_judgments_fail_loud(data):
 
 
 def test_prompt_carries_full_text_only():
-
     raw = _raw(description="Pełna treść ogłoszenia o wykładzie.")
     prompt = build_prompt(raw)
     assert "Pełna treść ogłoszenia o wykładzie." in prompt
@@ -123,8 +122,6 @@ def test_prompt_carries_full_text_only():
 
 
 def test_skip_paid_drops_paid():
-    from datetime import time
-
     raw = _raw(start_clock=time(16, 0))
     assert events_for_judged(raw, parse_judgment(PAID), START, END) == []
     kept = events_for_judged(
@@ -139,8 +136,6 @@ def test_skip_paid_drops_paid():
 
 
 def test_free_note_lands_in_description():
-    from datetime import time
-
     raw = _raw(start_clock=time(17, 0))
     (event,) = events_for_judged(raw, parse_judgment(FREE), START, END)
     assert "Wstęp wolny." in event.description
@@ -172,15 +167,22 @@ def test_weekly_overlong_occurrence_dropped():
 
 
 def test_unparseable_recurrence_falls_back_to_single(caplog):
-    import logging
-    from datetime import time
-
     raw = _raw(start_clock=time(16, 0))
     judgment = Judgment(recurring=True, recurrence=None)
     with caplog.at_level(logging.WARNING):
         (event,) = events_for_judged(raw, judgment, START, END)
     assert event.start.hour == 16
     assert any("Falling back" in message for message in caplog.messages)
+
+
+def test_recurrence_without_flag_still_expands():
+    raw = _raw(
+        date_start=date(2026, 10, 8),
+        date_end=date(2027, 1, 28),
+    )
+    judgment = Judgment(recurring=False, recurrence=parse_judgment(WEEKLY).recurrence)
+    events = events_for_judged(raw, judgment, START, END)
+    assert len(events) == 2
 
 
 def test_collect_caches_judgments(tmp_path):
@@ -211,7 +213,7 @@ def test_collect_caches_judgments(tmp_path):
     first = collect_uj_open(
         date(2026, 12, 8),
         date(2026, 12, 9),
-        state_dir=tmp_path,
+        tmp_path,
         fetch_listing=lambda day: listing,
         fetch_detail=lambda article_id: detail,
         judge=_judge,
@@ -227,7 +229,7 @@ def test_collect_caches_judgments(tmp_path):
     second = collect_uj_open(
         date(2026, 12, 8),
         date(2026, 12, 9),
-        state_dir=tmp_path,
+        tmp_path,
         fetch_listing=lambda day: listing,
         fetch_detail=lambda article_id: detail,
         judge=_boom,

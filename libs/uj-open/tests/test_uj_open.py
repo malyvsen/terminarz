@@ -128,7 +128,7 @@ def test_overlong_occurrence_dropped():
     assert event_from_raw(_raw(start_clock=time(16, 0), end_clock=time(20, 0))) is None
 
 
-def test_collect_uses_fake_judge_and_sweeps_weekly():
+def test_collect_uses_fake_judge_and_sweeps_weekly(tmp_path):
     seen_days: list[date] = []
 
     def fake_listing(day: date) -> str:
@@ -143,6 +143,7 @@ def test_collect_uses_fake_judge_and_sweeps_weekly():
     events = collect_uj_open(
         date(2026, 12, 8),
         date(2026, 12, 22),
+        tmp_path,
         fetch_listing=fake_listing,
         fetch_detail=fake_detail,
         judge=lambda raw: Judgment(),

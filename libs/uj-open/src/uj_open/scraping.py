@@ -10,10 +10,9 @@ import logging
 import re
 import urllib.request
 from collections.abc import Callable
+from dataclasses import dataclass
 from datetime import date as Date
 from datetime import time as Time
-
-from .models import RawEvent
 
 logger = logging.getLogger(__name__)
 
@@ -21,6 +20,7 @@ __all__ = [
     "BASE_URL",
     "DetailFetcher",
     "ListingFetcher",
+    "RawEvent",
     "detail_url",
     "extract_article_ids",
     "fetch_detail_html",
@@ -32,6 +32,23 @@ __all__ = [
 BASE_URL = "https://www.uj.edu.pl"
 _PORTLET = "56_INSTANCE_5De61CKaqzOl"
 _GROUP_ID = "10172"
+
+
+@dataclass(frozen=True)
+class RawEvent:
+    article_id: str
+    url: str
+    title: str
+    date_start: Date
+    date_end: Date
+    start_clock: Time | None
+    end_clock: Time | None
+    venue: str = ""
+    organizer: str = ""
+    contact: str = ""
+    website: str = ""
+    description: str = ""
+
 
 ListingFetcher = Callable[[Date], str]
 DetailFetcher = Callable[[str], str]

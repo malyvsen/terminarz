@@ -11,6 +11,7 @@ logger = logging.getLogger(__name__)
 __all__ = ["ModelMissingError", "complete_json"]
 
 _GENERATE_TIMEOUT_S = 180.0
+_TAGS_TIMEOUT_S = 30.0
 
 
 class ModelMissingError(RuntimeError):
@@ -30,7 +31,7 @@ def _post(host: str, path: str, payload: dict) -> dict:
 
 
 def _get(host: str, path: str) -> dict:
-    with urllib.request.urlopen(f"{host}{path}", timeout=30) as response:  # noqa: S310
+    with urllib.request.urlopen(f"{host}{path}", timeout=_TAGS_TIMEOUT_S) as response:  # noqa: S310
         return json.loads(response.read().decode("utf-8"))
 
 

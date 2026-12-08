@@ -14,7 +14,7 @@ from datetime import datetime, timedelta
 from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
-from .models import RawEvent
+from .scraping import RawEvent
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,6 @@ __all__ = [
     "KIND",
     "PROVIDER",
     "event_from_raw",
-    "events_from_raws",
     "normalize_text",
 ]
 
@@ -90,15 +89,3 @@ def event_from_raw(
         location=normalize_text(raw.venue),
         description=_description(raw),
     )
-
-
-def events_from_raws(
-    raws: list[RawEvent], max_duration_hours: float = DEFAULT_MAX_DURATION_HOURS
-) -> list[Event]:
-    events = [
-        event
-        for raw in raws
-        if (event := event_from_raw(raw, max_duration_hours)) is not None
-    ]
-    logger.info("Mapped %d UJ raw records to %d events", len(raws), len(events))
-    return events

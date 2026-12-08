@@ -1,10 +1,10 @@
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from providers_config import ProvidersConfig, UjOpenConfig
 from schedule_types import Event, SourceLocator
 from sync import RunOptions, run_providers
-from sync.uj_open_flow import collect_ujopen
+from sync.uj_open_flow import collect_uj_open
 from uj_open import Judgment
 
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=ZoneInfo("Europe/Warsaw"))
@@ -59,12 +59,11 @@ class FakeService:
         raise AssertionError("no delete expected")
 
 
-def test_collect_ujopen_passes_config_and_window(tmp_path):
-    seen = {}
+def test_collect_uj_open_passes_config_and_window(tmp_path):
+    seen: list[date] = []
 
-    def _listing(day):
-        seen["start"] = seen.get("start", day)
-        seen["end"] = day
+    def _listing(day: date) -> str:
+        seen.append(day)
         return '<a href="/kalendarz/-/journal_content/56_INSTANCE_X/10172/9">x</a>'
 
     detail = """
@@ -82,18 +81,18 @@ def test_collect_ujopen_passes_config_and_window(tmp_path):
     <div class="article__content"><p>Opis.</p></div>
     </article>
     """
-    events = collect_ujopen(
-        UjOpenConfig(),
-        datetime(2026, 12, 8, tzinfo=NOW.tzinfo),
-        datetime(2026, 12, 23, tzinfo=NOW.tzinfo),
+    events = collect_uj_open(
+        date(2026, 12, 8),
+        date(2026, 12, 22),
         tmp_path,
+        UjOpenConfig(),
         fetch_listing=_listing,
         fetch_detail=lambda article_id: detail,
         judge=lambda raw: Judgment(),
     )
     assert len(events) == 1
     assert events[0].start.isoformat() == "2026-12-09T16:00:00+01:00"
-    assert seen["end"].isoformat() == "2026-12-22"
+    assert seen[-1].isoformat() == "2026-12-22"
 
 
 def test_uj_open_dry_run_performs_no_writes(tmp_path):

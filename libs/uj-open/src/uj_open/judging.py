@@ -7,19 +7,19 @@ derived from the LLM's Polish weekday names and `HH:MM` strings.
 
 import json
 import logging
+import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date as Date
-from datetime import datetime, timedelta
 from datetime import time as Time
+from datetime import timedelta
 from pathlib import Path
 
 from ollama import DEFAULT_HOST, complete_json, ensure_server
 from schedule_types import Event
-from schedule_types.time import WARSAW
 
 from .mapping import DEFAULT_MAX_DURATION_HOURS, event_from_raw
-from .models import RawEvent
+from .scraping import RawEvent
 
 logger = logging.getLogger(__name__)
 
@@ -29,10 +29,7 @@ __all__ = [
     "Judge",
     "Judgment",
     "WeeklyRecurrence",
-    "WEEKDAYS_PL",
     "build_prompt",
-    "default_cache_path",
-    "default_judge",
     "events_for_judged",
     "judge_with_llm",
     "load_cache",
@@ -45,7 +42,7 @@ DEFAULT_MODEL = "qwen3.8:27b"
 JUDGMENT_CACHE_FILENAME = "uj-open-judgments.json"
 PROMPT_BUDGET_CHARS = 6000
 
-WEEKDAYS_PL = {
+_WEEKDAYS = {
     "poniedziałek": 0,
     "wtorek": 1,
     "środa": 2,
@@ -56,7 +53,7 @@ WEEKDAYS_PL = {
 }
 
 _ADMISSIONS = ("free", "paid", "unknown")
-_CLOCK_RE_PARTS = r"(\d{2}):(\d{2})"
+_CLOCK_RE = re.compile(r"(\d{2}):(\d{2})")
 
 
 @dataclass(frozen=True)
@@ -77,15 +74,8 @@ class Judgment:
 Judge = Callable[[RawEvent], Judgment]
 
 
-def default_judge(raw: RawEvent) -> Judgment:
-    _ = raw
-    return Judgment()
-
-
 def _parse_clock(text: str, where: str) -> Time:
-    import re
-
-    match = re.fullmatch(_CLOCK_RE_PARTS, text.strip())
+    match = _CLOCK_RE.fullmatch(text.strip())
     if match is None:
         raise ValueError(f"Bad weekly clock {text!r} in {where}")
     try:
@@ -110,7 +100,7 @@ def parse_judgment(data: dict) -> Judgment:
         if not isinstance(recurrence, dict):
             raise ValueError(f"Bad recurrence {recurrence!r}")
         weekday = recurrence.get("weekday")
-        if weekday not in WEEKDAYS_PL:
+        if weekday not in _WEEKDAYS:
             raise ValueError(f"Unknown weekday {weekday!r}")
         start = recurrence.get("start")
         end = recurrence.get("end")
@@ -168,14 +158,10 @@ def judge_with_llm(
         ) from exc
 
 
-def default_cache_path(state_dir: Path | str) -> Path:
-    return Path(state_dir) / JUDGMENT_CACHE_FILENAME
-
-
 def load_cache(path: Path) -> dict[str, dict]:
-    if not Path(path).exists():
+    if not path.exists():
         return {}
-    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    raw = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError(f"Invalid judgment cache {path}")
     return {
@@ -186,16 +172,28 @@ def load_cache(path: Path) -> dict[str, dict]:
 
 
 def save_cache(path: Path, cache: dict[str, dict]) -> None:
-    target = Path(path)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
         json.dumps(cache, ensure_ascii=False, indent=2, sort_keys=True),
         encoding="utf-8",
     )
 
 
-def _judgment_dict(judgment: Judgment) -> dict:
-    return {
+def resolve_judgment(
+    raw: RawEvent,
+    cache: dict[str, dict],
+    judge: Judge | None = None,
+    model: str = DEFAULT_MODEL,
+) -> Judgment:
+    cached = cache.get(raw.article_id)
+    if cached is not None:
+        return parse_judgment(cached)
+    if judge is not None:
+        judgment = judge(raw)
+    else:
+        with ensure_server():
+            judgment = judge_with_llm(raw, model)
+    cache[raw.article_id] = {
         "admission": judgment.admission,
         "admission_note": judgment.admission_note,
         "recurring": judgment.recurring,
@@ -209,39 +207,7 @@ def _judgment_dict(judgment: Judgment) -> dict:
             }
         ),
     }
-
-
-def resolve_judgment(
-    raw: RawEvent,
-    model: str = DEFAULT_MODEL,
-    cache: dict[str, dict] | None = None,
-    cache_path: Path | None = None,
-    judge: Judge | None = None,
-    host: str = DEFAULT_HOST,
-) -> Judgment:
-    store = cache if cache is not None else {}
-    cached = store.get(raw.article_id)
-    if cached is not None:
-        return parse_judgment(cached)
-    if judge is not None:
-        judgment = judge(raw)
-    else:
-        with ensure_server(host):
-            judgment = judge_with_llm(raw, model, host)
-    if cache is not None:
-        store[raw.article_id] = _judgment_dict(judgment)
-        if cache_path is not None:
-            save_cache(cache_path, store)
     return judgment
-
-
-def _enriched(event: Event, judgment: Judgment) -> Event:
-    from dataclasses import replace
-
-    if not judgment.admission_note:
-        return event
-    description = f"{event.description}\nWstęp: {judgment.admission_note}"
-    return replace(event, description=description)
 
 
 def events_for_judged(
@@ -255,7 +221,7 @@ def events_for_judged(
     if skip_paid and judgment.admission == "paid":
         logger.info("Skipping paid UJ article %s", raw.article_id)
         return []
-    if judgment.recurring and judgment.recurrence is not None:
+    if judgment.recurrence is not None:
         return _expand_weekly(
             raw, judgment, window_start, window_end, max_duration_hours
         )
@@ -267,6 +233,14 @@ def events_for_judged(
     return [_enriched(event, judgment)] if event is not None else []
 
 
+def _enriched(event: Event, judgment: Judgment) -> Event:
+    if not judgment.admission_note:
+        return event
+    return replace(
+        event, description=f"{event.description}\nWstęp: {judgment.admission_note}"
+    )
+
+
 def _expand_weekly(
     raw: RawEvent,
     judgment: Judgment,
@@ -276,7 +250,7 @@ def _expand_weekly(
 ) -> list[Event]:
     recurrence = judgment.recurrence
     assert recurrence is not None
-    target = WEEKDAYS_PL[recurrence.weekday]
+    target = _WEEKDAYS[recurrence.weekday]
     start_clock = _parse_clock(recurrence.start, f"UJ article {raw.article_id}")
     end_clock = _parse_clock(recurrence.end, f"UJ article {raw.article_id}")
     events: list[Event] = []
@@ -284,34 +258,18 @@ def _expand_weekly(
     while day.weekday() != target:
         day += timedelta(days=1)
     while day <= window_end:
-        start = datetime.combine(day, start_clock, tzinfo=WARSAW)
-        end = datetime.combine(day, end_clock, tzinfo=WARSAW)
-        if (end - start) > timedelta(hours=max_duration_hours):
-            logger.info(
-                "Dropping overlong weekly UJ occurrence %s on %s",
-                raw.article_id,
-                day,
-            )
-        else:
-            single = event_from_raw(
-                RawEvent(
-                    article_id=raw.article_id,
-                    url=raw.url,
-                    title=raw.title,
-                    date_start=day,
-                    date_end=day,
-                    start_clock=start_clock,
-                    end_clock=end_clock,
-                    venue=raw.venue,
-                    organizer=raw.organizer,
-                    contact=raw.contact,
-                    website=raw.website,
-                    description=raw.description,
-                ),
-                max_duration_hours,
-            )
-            if single is not None:
-                events.append(_enriched(single, judgment))
+        single = event_from_raw(
+            replace(
+                raw,
+                date_start=day,
+                date_end=day,
+                start_clock=start_clock,
+                end_clock=end_clock,
+            ),
+            max_duration_hours,
+        )
+        if single is not None:
+            events.append(_enriched(single, judgment))
         day += timedelta(days=7)
     logger.info(
         "Expanded weekly UJ article %s into %d occurrences", raw.article_id, len(events)
