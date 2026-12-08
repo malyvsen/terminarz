@@ -29,6 +29,7 @@ def _event(
     start="08:30",
     end="10:00",
     provider="cmuj",
+    subject="Neurologia",
 ):
     from schedule_types import Event, SourceLocator
 
@@ -42,7 +43,7 @@ def _event(
         title=title,
         start=moment(start),
         end=moment(end),
-        subject="Neurologia",
+        subject=subject,
         kind="seminar",
         source=SourceLocator(url="https://example.test/x"),
     )
@@ -418,3 +419,138 @@ def test_sem_day_rotation_starts_after_seminar(tmp_path):
     assert by_start[("2026-12-17", "rotation")].start.isoformat() == (
         "2026-12-17T08:30:00+01:00"
     )
+
+
+def _uafm_run(tmp_path, service, overrides, fetched):
+    from dataclasses import replace
+
+    config = ProvidersConfig(uafm=replace(_uafm_config(), overrides=tuple(overrides)))
+    options = RunOptions(providers=("uafm",), state_dir=tmp_path, now=NOW)
+    return run_providers(
+        config,
+        options,
+        service_factory=lambda d: service,
+        uafm_fetcher=lambda start, end, state_dir: list(fetched),
+    )
+
+
+def test_uafm_retime_converges(tmp_path, caplog):
+    from datetime import time
+
+    from schedule_types import AdjustRule, AdjustSet, EventMatcher
+
+    service = FakeService()
+    original = _event(
+        title="Emisja głosu",
+        subject="Emisja głosu",
+        provider="uafm",
+        day="2026-12-08",
+        start="10:00",
+        end="11:30",
+    )
+    seeded = _uafm_run(tmp_path, service, [], [original])
+    assert seeded["uafm"].inserted == 1
+    retime = AdjustRule(
+        match=EventMatcher(subject="emisja głosu"),
+        set=AdjustSet(start=time(15, 0), end=time(17, 25)),
+    )
+    with caplog.at_level(logging.INFO):
+        first = _uafm_run(tmp_path, service, [retime], [original])
+    assert first["uafm"].deleted == 1
+    assert first["uafm"].inserted == 1
+    assert any("applied 1 overrides" in message for message in caplog.messages)
+    again = _uafm_run(tmp_path, service, [retime], [original])
+    assert again["uafm"].inserted == 0
+    assert again["uafm"].updated == 0
+    assert again["uafm"].deleted == 0
+
+
+def test_uafm_add_inserts(tmp_path):
+    from datetime import date, time
+
+    from schedule_types import AddRule
+
+    service = FakeService()
+    extra = AddRule(
+        rule_date=date(2026, 12, 15),
+        start=time(12, 30),
+        end=time(14, 0),
+        subject="Emisja głosu",
+        title="Emisja głosu",
+        kind="exercise",
+    )
+    first = _uafm_run(tmp_path, service, [extra], [])
+    assert first["uafm"].inserted == 1
+    again = _uafm_run(tmp_path, service, [extra], [])
+    assert again["uafm"].inserted == 0
+    assert again["uafm"].deleted == 0
+
+
+def test_uafm_drop_deletes(tmp_path):
+    from schedule_types import DropRule, EventMatcher
+
+    service = FakeService()
+    original = _event(
+        title="Emisja głosu",
+        subject="Emisja głosu",
+        provider="uafm",
+        day="2026-12-08",
+        start="10:00",
+        end="11:30",
+    )
+    seeded = _uafm_run(tmp_path, service, [], [original])
+    assert seeded["uafm"].inserted == 1
+    drop = DropRule(match=EventMatcher(subject="emisja"))
+    first = _uafm_run(tmp_path, service, [drop], [original])
+    assert first["uafm"].deleted == 1
+    assert first["uafm"].inserted == 0
+    again = _uafm_run(tmp_path, service, [drop], [original])
+    assert again["uafm"].deleted == 0
+
+
+def test_cmuj_date_move_is_not_pruned(tmp_path):
+    from dataclasses import replace
+    from datetime import date
+
+    from gcal_sink.mapping import to_resource
+    from schedule_types import AdjustRule, AdjustSet, EventMatcher
+
+    catalog = Catalog(entries=(_catalog_entry("rel"),))
+    move = AdjustRule(
+        match=EventMatcher(subject="neurologia"),
+        set=AdjustSet(rule_date=date(2026, 12, 9)),
+    )
+    config = ProvidersConfig(
+        cmuj=replace(CmujConfig(year="IV", subgroup="8.2"), overrides=(move,))
+    )
+    options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
+    service = FakeService()
+
+    def _run():
+        return run_providers(
+            config,
+            options,
+            service_factory=lambda d: service,
+            cmuj_fetcher=lambda entry: tmp_path / "f.xlsx",
+            cmuj_parser=lambda *a, **k: [_event()],
+            cmuj_catalog=catalog,
+        )
+
+    first = _run()
+    assert first["cmuj"].inserted == 1
+    calendar_id = service.calendars["CMUJ"]
+    stale = to_resource(
+        _event(title="Stale", day="2026-12-09", start="14:00", end="15:30")
+    )
+    stale["id"] = "ev-stale"
+    service.events[calendar_id].append(stale)
+    service.writes = 0
+    second = _run()
+    assert second["cmuj"].deleted == 1
+    assert second["cmuj"].inserted == 0
+    remaining = {item["id"] for item in service.events[calendar_id]}
+    assert "ev-stale" not in remaining
+    third = _run()
+    assert third["cmuj"].inserted == 0
+    assert third["cmuj"].updated == 0
+    assert third["cmuj"].deleted == 0

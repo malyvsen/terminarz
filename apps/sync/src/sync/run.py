@@ -9,7 +9,15 @@ from pathlib import Path
 from cmuj_sources import Catalog, CatalogEntry, TeachingWeeks
 from gcal_sink import SyncResult, sync_events
 from providers_config import ProvidersConfig
-from schedule_types import Event, ensure_aware, now_warsaw, resolve_semester_window
+from schedule_types import (
+    Event,
+    OverrideRule,
+    apply_overrides,
+    ensure_aware,
+    now_warsaw,
+    resolve_semester_window,
+    to_warsaw,
+)
 
 from .cmuj_flow import collect_cmuj
 from .uafm_flow import collect_uafm
@@ -48,6 +56,16 @@ def _prune_to_dates(dates: frozenset[date]) -> Callable[[dict], bool]:
         return day in dates
 
     return _covered
+
+
+def _overrides_for(config: ProvidersConfig, provider: str) -> tuple[OverrideRule, ...]:
+    if provider == "uafm" and config.uafm is not None:
+        return config.uafm.overrides
+    if provider == "cmuj" and config.cmuj is not None:
+        return config.cmuj.overrides
+    if provider == "uj_open" and config.uj_open is not None:
+        return config.uj_open.overrides
+    return ()
 
 
 class _OverrideService:
@@ -146,6 +164,30 @@ def run_providers(
         from gcal_sink import load_service
 
         make_service = load_service
+    for provider, wanted in collected.items():
+        rules = _overrides_for(config, provider)
+        if rules:
+            before = len(wanted.events)
+            events = apply_overrides(wanted.events, rules, provider)
+            prune_filter = wanted.prune_filter
+            if provider == "cmuj":
+                prune_filter = _prune_to_dates(
+                    frozenset(to_warsaw(event.start).date() for event in events)
+                )
+            collected[provider] = _Collected(
+                wanted.calendar,
+                events,
+                wanted.window_start,
+                wanted.window_end,
+                prune_filter,
+            )
+            logger.info(
+                "%s: applied %d overrides (%d -> %d events)",
+                provider,
+                len(rules),
+                before,
+                len(events),
+            )
     results: dict[str, SyncResult] = {}
     for provider in selected:
         wanted = collected[provider]
