@@ -1,5 +1,5 @@
 import pytest
-from providers_config import load_providers
+from providers_config import UjOpenConfig, load_providers
 
 
 def _write_providers(state_dir, body: str):
@@ -86,3 +86,49 @@ def test_otp_device_blank(tmp_path):
     config = load_providers(tmp_path)
     assert config.uafm is not None
     assert config.uafm.otp_device is None
+
+
+def test_uj_open_defaults(tmp_path):
+    _write_providers(tmp_path, "uj_open: {}\n")
+    config = load_providers(tmp_path)
+    assert config.uj_open == UjOpenConfig()
+    assert config.uj_open is not None
+    assert config.uj_open.calendar == "Otwarte wykłady UJ"
+    assert config.uj_open.center == (50.06143, 19.93658)
+    assert config.uj_open.radius_km == 2.0
+    assert config.ids() == ["uj_open"]
+
+
+def test_uj_open_custom_values_are_stripped(tmp_path):
+    _write_providers(
+        tmp_path,
+        "uj_open:\n"
+        '  calendar: "  Moje  "\n'
+        "  center: [50.06, 19.94]\n"
+        "  radius_km: 3.5\n",
+    )
+    config = load_providers(tmp_path)
+    assert config.uj_open is not None
+    assert config.uj_open.calendar == "Moje"
+    assert config.uj_open.center == (50.06, 19.94)
+    assert config.uj_open.radius_km == 3.5
+
+
+def test_uj_open_not_mapping_fails(tmp_path):
+    _write_providers(tmp_path, "uj_open: [1, 2]\n")
+    with pytest.raises(ValueError, match="uj_open.*mapping"):
+        load_providers(tmp_path)
+
+
+@pytest.mark.parametrize("bad_center", ["nowhere", "[50.0]", "[200, 19.9]"])
+def test_uj_open_bad_center_fails(tmp_path, bad_center):
+    _write_providers(tmp_path, f"uj_open:\n  center: {bad_center}\n")
+    with pytest.raises(ValueError, match="uj_open.*center"):
+        load_providers(tmp_path)
+
+
+@pytest.mark.parametrize("bad_radius", ["far", "0", "-1.5"])
+def test_uj_open_bad_radius_fails(tmp_path, bad_radius):
+    _write_providers(tmp_path, f"uj_open:\n  radius_km: {bad_radius}\n")
+    with pytest.raises(ValueError, match="uj_open.*radius_km"):
+        load_providers(tmp_path)
