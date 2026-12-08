@@ -890,6 +890,7 @@ dependencies = [
     { name = "providers-config" },
     { name = "schedule-types" },
     { name = "uafm-timetable" },
+    { name = "uj-calendar" },
 ]
 
 [package.metadata]
@@ -899,6 +900,7 @@ requires-dist = [
     { name = "providers-config", editable = "libs/providers-config" },
     { name = "schedule-types", editable = "libs/schedule-types" },
     { name = "uafm-timetable", editable = "libs/uafm-timetable" },
+    { name = "uj-calendar", editable = "libs/uj-calendar" },
 ]
 
 [[package]]

@@ -3,7 +3,13 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from cmuj_sources import Catalog, CatalogEntry, Kind, get_catalog
-from providers_config import CmujConfig, ProvidersConfig, UafmConfig, load_providers
+from providers_config import (
+    CmujConfig,
+    ProvidersConfig,
+    UafmConfig,
+    UjOpenConfig,
+    load_providers,
+)
 from schedule_types import Event, SourceLocator
 from sync import RunOptions, run_providers
 
@@ -255,6 +261,60 @@ def test_uafm_failure_aborts(tmp_path):
             options,
             service_factory=lambda d: service,
             uafm_fetcher=_fail,
+        )
+    assert service.writes == 0
+
+
+_UJ_OPEN_HTML = (
+    '<div class="post-excerpt--calendar">'
+    '<a href="/gen/event.ics?start=20261211T180000&end=20261211T193000'
+    "&summary=Wyk%C5%82ad%20o%20Krakowie"
+    "&location=Collegium%20Novum%20UJ%2C%20sala%20nr%2030"
+    '&description=Ciekawe&email=">iCal</a></div>'
+)
+
+
+def _uj_open_config() -> UjOpenConfig:
+    return UjOpenConfig()
+
+
+def test_uj_open_unknown_provider_lists_configured(tmp_path):
+    config = ProvidersConfig(uj_open=_uj_open_config())
+    options = RunOptions(providers=("nope",), state_dir=tmp_path, now=NOW)
+    with pytest.raises(ValueError, match="uj_open"):
+        run_providers(config, options, service_factory=lambda d: FakeService())
+
+
+def test_uj_open_dry_run_performs_no_writes(tmp_path):
+    config = ProvidersConfig(uj_open=_uj_open_config())
+    options = RunOptions(
+        providers=("uj_open",), state_dir=tmp_path, now=NOW, dry_run=True
+    )
+    service = FakeService()
+    results = run_providers(
+        config,
+        options,
+        service_factory=lambda d: service,
+        uj_open_fetcher=lambda day: _UJ_OPEN_HTML,
+    )
+    assert results["uj_open"].inserted == 1
+    assert service.writes == 0
+
+
+def test_uj_open_failure_aborts(tmp_path):
+    config = ProvidersConfig(uj_open=_uj_open_config())
+    options = RunOptions(providers=("uj_open",), state_dir=tmp_path, now=NOW)
+    service = FakeService()
+
+    def _fail(day):
+        raise OSError("network down")
+
+    with pytest.raises(RuntimeError, match="UJ open"):
+        run_providers(
+            config,
+            options,
+            service_factory=lambda d: service,
+            uj_open_fetcher=_fail,
         )
     assert service.writes == 0
 
