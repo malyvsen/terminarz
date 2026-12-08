@@ -65,14 +65,19 @@ def _describe(event: Event) -> str:
 
 
 def _describe_resource(resource: dict) -> str:
+    fallback = owned_stable_id(resource) or "unknown"
     start = _resource_start(resource)
     summary = resource.get("summary")
-    stable = owned_stable_id(resource)
-    start_part = start if isinstance(start, str) else stable or "unknown"
-    summary_part = (
-        summary if isinstance(summary, str) and summary else stable or "unknown"
-    )
+    start_part = start if start is not None else fallback
+    summary_part = summary if isinstance(summary, str) and summary else fallback
     return f"{start_part}: {summary_part}"
+
+
+def _log_change(dry_run: bool, past: str, would: str, detail: str) -> None:
+    if dry_run:
+        logger.info("Would %s on %s", would, detail)
+    else:
+        logger.info("%s on %s", past, detail)
 
 
 def _list_all(service, calendar_id: str, time_min: str, time_max: str) -> list[dict]:
@@ -146,10 +151,7 @@ def sync_events(
                 if not dry_run:
                     service.patch_event(calendar_id, existing["id"], to_resource(event))
                 updated += 1
-                if dry_run:
-                    logger.info("Would patch on %s", _describe(event))
-                else:
-                    logger.info("Patched on %s", _describe(event))
+                _log_change(dry_run, "Patched", "patch", _describe(event))
             resource_id = existing.get("id")
             if isinstance(resource_id, str):
                 matched_ids.add(resource_id)
@@ -162,18 +164,17 @@ def sync_events(
                 if not dry_run:
                     service.patch_event(calendar_id, fallback_id, to_resource(event))
                 updated += 1
-                if dry_run:
-                    logger.info("Would migrate identity on %s", _describe(event))
-                else:
-                    logger.info("Migrated identity on %s", _describe(event))
+                _log_change(
+                    dry_run,
+                    "Migrated identity",
+                    "migrate identity",
+                    _describe(event),
+                )
                 continue
         if not dry_run:
             service.insert_event(calendar_id, to_resource(event))
         inserted += 1
-        if dry_run:
-            logger.info("Would insert on %s", _describe(event))
-        else:
-            logger.info("Inserted on %s", _describe(event))
+        _log_change(dry_run, "Inserted", "insert", _describe(event))
 
     deleted = 0
     if prune:
@@ -193,9 +194,6 @@ def sync_events(
             if not dry_run and isinstance(resource_id, str):
                 service.delete_event(calendar_id, resource_id)
             deleted += 1
-            if dry_run:
-                logger.info("Would delete on %s", _describe_resource(resource))
-            else:
-                logger.info("Deleted on %s", _describe_resource(resource))
+            _log_change(dry_run, "Deleted", "delete", _describe_resource(resource))
 
     return SyncResult(inserted=inserted, updated=updated, deleted=deleted)

@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -116,6 +117,23 @@ def _catalog_entry(
     )
 
 
+def _run_cmuj(tmp_path, dry_run: bool, service: FakeService):
+    catalog = Catalog(entries=(_catalog_entry("rel"),))
+    config = ProvidersConfig(cmuj=CmujConfig(year="IV", subgroup="8.2"))
+    options = RunOptions(
+        providers=("cmuj",), state_dir=tmp_path, now=NOW, dry_run=dry_run
+    )
+    results = run_providers(
+        config,
+        options,
+        service_factory=lambda d: service,
+        cmuj_fetcher=lambda entry: tmp_path / "f.xlsx",
+        cmuj_parser=lambda *a, **k: [_event()],
+        cmuj_catalog=catalog,
+    )
+    return results
+
+
 def test_missing_providers_file(tmp_path):
     with pytest.raises(FileNotFoundError, match="providers.yml"):
         load_providers(tmp_path / "missing")
@@ -169,8 +187,6 @@ def test_relevant_failure_aborts_before_write(tmp_path):
 
 
 def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
-    import logging
-
     catalog = Catalog(
         entries=(
             _catalog_entry("good", groups=("8",)),
@@ -231,38 +247,16 @@ def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
 
 
 def test_dry_run_performs_no_writes(tmp_path):
-    catalog = Catalog(entries=(_catalog_entry("rel"),))
-    config = ProvidersConfig(cmuj=CmujConfig(year="IV", subgroup="8.2"))
-    options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW, dry_run=True)
     service = FakeService()
-    results = run_providers(
-        config,
-        options,
-        service_factory=lambda d: service,
-        cmuj_fetcher=lambda entry: tmp_path / "f.xlsx",
-        cmuj_parser=lambda *a, **k: [_event()],
-        cmuj_catalog=catalog,
-    )
+    results = _run_cmuj(tmp_path, dry_run=True, service=service)
     assert results["cmuj"].inserted == 1
     assert service.writes == 0
 
 
 def test_dry_run_summary_says_would_insert(tmp_path, caplog):
-    import logging
-
-    catalog = Catalog(entries=(_catalog_entry("rel"),))
-    config = ProvidersConfig(cmuj=CmujConfig(year="IV", subgroup="8.2"))
-    options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW, dry_run=True)
     service = FakeService()
     with caplog.at_level(logging.INFO):
-        results = run_providers(
-            config,
-            options,
-            service_factory=lambda d: service,
-            cmuj_fetcher=lambda entry: tmp_path / "f.xlsx",
-            cmuj_parser=lambda *a, **k: [_event()],
-            cmuj_catalog=catalog,
-        )
+        results = _run_cmuj(tmp_path, dry_run=True, service=service)
     assert results["cmuj"].inserted == 1
     assert service.writes == 0
     messages = [record.getMessage() for record in caplog.records]
@@ -277,21 +271,9 @@ def test_dry_run_summary_says_would_insert(tmp_path, caplog):
 
 
 def test_real_run_summary_appears_once(tmp_path, caplog):
-    import logging
-
-    catalog = Catalog(entries=(_catalog_entry("rel"),))
-    config = ProvidersConfig(cmuj=CmujConfig(year="IV", subgroup="8.2"))
-    options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
     service = FakeService()
     with caplog.at_level(logging.INFO):
-        results = run_providers(
-            config,
-            options,
-            service_factory=lambda d: service,
-            cmuj_fetcher=lambda entry: tmp_path / "f.xlsx",
-            cmuj_parser=lambda *a, **k: [_event()],
-            cmuj_catalog=catalog,
-        )
+        results = _run_cmuj(tmp_path, dry_run=False, service=service)
     assert results["cmuj"].inserted == 1
     assert service.writes > 0
     messages = [record.getMessage() for record in caplog.records]

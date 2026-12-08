@@ -164,20 +164,19 @@ def run_providers(
             prune_filter=wanted.prune_filter,
         )
         results[provider] = result
-        if options.dry_run:
-            logger.info(
-                "%s: would insert %d, would update %d, would delete %d",
-                provider,
-                result.inserted,
-                result.updated,
-                result.deleted,
-            )
-        else:
-            logger.info(
-                "%s: inserted %d, updated %d, deleted %d",
-                provider,
-                result.inserted,
-                result.updated,
-                result.deleted,
-            )
+        insert, update, delete = (
+            ("would insert", "would update", "would delete")
+            if options.dry_run
+            else ("inserted", "updated", "deleted")
+        )
+        logger.info(
+            "%s: %s %d, %s %d, %s %d",
+            provider,
+            insert,
+            result.inserted,
+            update,
+            result.updated,
+            delete,
+            result.deleted,
+        )
     return results
