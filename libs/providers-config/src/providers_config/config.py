@@ -1,12 +1,56 @@
 """Provider configuration from the gitignored `.state/providers.yml` file."""
 
 from dataclasses import dataclass
+from datetime import date as Date
+from datetime import datetime
+from datetime import time as Time
 from pathlib import Path
 
 import yaml
+from schedule_types import (
+    DEFAULT_OVERRIDE_KIND,
+    AddRule,
+    AdjustRule,
+    AdjustSet,
+    DropRule,
+    EventMatcher,
+    OverrideRule,
+)
 
 DEFAULT_STATE_DIR = Path(".state")
 PROVIDERS_FILENAME = "providers.yml"
+
+WEEKDAYS = {
+    "mon": 0,
+    "tue": 1,
+    "wed": 2,
+    "thu": 3,
+    "fri": 4,
+    "sat": 5,
+    "sun": 6,
+}
+
+_MATCH_KEYS = {"subject", "title", "kind", "date", "from", "to", "weekday"}
+_ADD_KEYS = {
+    "date",
+    "start",
+    "end",
+    "subject",
+    "title",
+    "kind",
+    "location",
+    "description",
+}
+_SET_KEYS = {
+    "date",
+    "start",
+    "end",
+    "subject",
+    "title",
+    "kind",
+    "location",
+    "description",
+}
 
 __all__ = [
     "DEFAULT_STATE_DIR",
@@ -25,6 +69,7 @@ class UafmConfig:
     totp_secret: str
     calendar: str = "UAFM"
     otp_device: str | None = None
+    overrides: tuple[OverrideRule, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -32,6 +77,7 @@ class CmujConfig:
     subgroup: str
     year: str = "IV"
     calendar: str = "CMUJ"
+    overrides: tuple[OverrideRule, ...] = ()
 
 
 DEFAULT_UJ_OPEN_CALENDAR = "Otwarte wykłady UJ"
@@ -44,6 +90,7 @@ class UjOpenConfig:
     calendar: str = DEFAULT_UJ_OPEN_CALENDAR
     center: tuple[float, float] = DEFAULT_UJ_OPEN_CENTER
     radius_km: float = DEFAULT_UJ_OPEN_RADIUS_KM
+    overrides: tuple[OverrideRule, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -104,6 +151,174 @@ def _uj_open_radius(section: dict) -> float:
     return radius
 
 
+def _parse_clock(raw: object, where: str) -> Time:
+    if isinstance(raw, Time):
+        return raw
+    if not isinstance(raw, str):
+        raise ValueError(f'{where}: clock {raw!r} must be quoted "HH:MM"')
+    text = raw.strip()
+    try:
+        hour_text, minute_text = text.split(":")
+        return Time(int(hour_text), int(minute_text))
+    except ValueError:
+        raise ValueError(f'{where}: clock {raw!r} must be "HH:MM"') from None
+
+
+def _parse_day(raw: object, where: str) -> Date:
+    if isinstance(raw, datetime):
+        return raw.date()
+    if isinstance(raw, Date):
+        return raw
+    if isinstance(raw, str):
+        try:
+            return Date.fromisoformat(raw.strip())
+        except ValueError:
+            raise ValueError(f"{where}: date {raw!r} must be YYYY-MM-DD") from None
+    raise ValueError(f"{where}: date {raw!r} must be YYYY-MM-DD")
+
+
+def _non_empty_text(raw: object, key: str, where: str) -> str:
+    if not isinstance(raw, str) or not raw.strip():
+        raise ValueError(f"{where}: {key} must be a non-empty string")
+    return raw.strip()
+
+
+def _parse_match(raw: object, where: str) -> EventMatcher:
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where}: match must be a mapping")
+    unknown = set(raw) - _MATCH_KEYS
+    if unknown:
+        raise ValueError(f"{where}: unknown match key {sorted(unknown)[0]!r}")
+    kwargs: dict = {}
+    if raw.get("subject") is not None:
+        kwargs["subject"] = _non_empty_text(raw["subject"], "subject", where)
+    if raw.get("title") is not None:
+        kwargs["title"] = _non_empty_text(raw["title"], "title", where)
+    if raw.get("kind") is not None:
+        kwargs["kind"] = _non_empty_text(raw["kind"], "kind", where)
+    if raw.get("date") is not None:
+        kwargs["date"] = _parse_day(raw["date"], where)
+    if raw.get("from") is not None:
+        kwargs["from_date"] = _parse_day(raw["from"], where)
+    if raw.get("to") is not None:
+        kwargs["to_date"] = _parse_day(raw["to"], where)
+    if raw.get("weekday") is not None:
+        name = str(raw["weekday"]).strip().casefold()
+        if name not in WEEKDAYS:
+            raise ValueError(
+                f"{where}: weekday {raw['weekday']!r} must be one of mon..sun"
+            )
+        kwargs["weekday"] = WEEKDAYS[name]
+    try:
+        return EventMatcher(**kwargs)
+    except ValueError as exc:
+        raise ValueError(f"{where}: {exc}") from None
+
+
+def _parse_add(raw: object, where: str) -> AddRule:
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where}: add must be a mapping")
+    unknown = set(raw) - _ADD_KEYS
+    if unknown:
+        raise ValueError(f"{where}: unknown add key {sorted(unknown)[0]!r}")
+    for key in ("date", "start", "end", "subject"):
+        if raw.get(key) is None:
+            raise ValueError(f"{where}: add.{key} is required")
+    rule_date = _parse_day(raw["date"], where)
+    start = _parse_clock(raw["start"], where)
+    end = _parse_clock(raw["end"], where)
+    subject = _non_empty_text(raw["subject"], "subject", where)
+    title_raw = raw.get("title")
+    if title_raw is not None:
+        title = _non_empty_text(title_raw, "title", where)
+    else:
+        title = subject
+    kind_raw = raw.get("kind")
+    kind = (
+        _non_empty_text(kind_raw, "kind", where)
+        if kind_raw is not None
+        else DEFAULT_OVERRIDE_KIND
+    )
+    location = "" if raw.get("location") is None else str(raw["location"])
+    description = "" if raw.get("description") is None else str(raw["description"])
+    try:
+        return AddRule(
+            rule_date=rule_date,
+            start=start,
+            end=end,
+            subject=subject,
+            title=title,
+            kind=kind,
+            location=location,
+            description=description,
+        )
+    except ValueError as exc:
+        raise ValueError(f"{where}: {exc}") from None
+
+
+def _parse_set(raw: object, where: str) -> AdjustSet:
+    if not isinstance(raw, dict):
+        raise ValueError(f"{where}: set must be a mapping")
+    unknown = set(raw) - _SET_KEYS
+    if unknown:
+        raise ValueError(f"{where}: unknown set key {sorted(unknown)[0]!r}")
+    kwargs: dict = {}
+    if raw.get("date") is not None:
+        kwargs["rule_date"] = _parse_day(raw["date"], where)
+    if raw.get("start") is not None:
+        kwargs["start"] = _parse_clock(raw["start"], where)
+    if raw.get("end") is not None:
+        kwargs["end"] = _parse_clock(raw["end"], where)
+    for key in ("subject", "title", "kind"):
+        if raw.get(key) is not None:
+            kwargs[key] = _non_empty_text(raw[key], key, where)
+    for key in ("location", "description"):
+        if raw.get(key) is not None:
+            kwargs[key] = str(raw[key])
+    try:
+        return AdjustSet(**kwargs)
+    except ValueError as exc:
+        raise ValueError(f"{where}: {exc}") from None
+
+
+def _parse_overrides(
+    raw: object, provider: str, path: Path
+) -> tuple[OverrideRule, ...]:
+    if raw is None:
+        return ()
+    if not isinstance(raw, list):
+        raise ValueError(
+            f"Invalid {provider} section in {path}: overrides must be a list"
+        )
+    rules: list[OverrideRule] = []
+    for index, item in enumerate(raw):
+        where = f"Invalid {provider} overrides[{index}] in {path}"
+        if not isinstance(item, dict):
+            raise ValueError(f"{where}: must be a mapping")
+        unknown = set(item) - {"add", "match", "set"}
+        if unknown:
+            raise ValueError(f"{where}: unknown key {sorted(unknown)[0]!r}")
+        if "add" in item:
+            if "match" in item or "set" in item:
+                raise ValueError(
+                    f"{where}: `add` cannot be combined with `match`/`set`"
+                )
+            rules.append(_parse_add(item["add"], where))
+        elif "match" in item:
+            matcher = _parse_match(item["match"], where)
+            if "set" in item:
+                update = _parse_set(item["set"], where)
+                try:
+                    rules.append(AdjustRule(match=matcher, set=update))
+                except ValueError as exc:
+                    raise ValueError(f"{where}: {exc}") from None
+            else:
+                rules.append(DropRule(match=matcher))
+        else:
+            raise ValueError(f"{where}: needs `add` or `match`")
+    return tuple(rules)
+
+
 def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig:
     path = Path(state_dir) / PROVIDERS_FILENAME
     if not path.exists():
@@ -124,6 +339,7 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             totp_secret=_required_text(section, "totp_secret", path, spaceless=True),
             calendar=str(section.get("calendar") or "UAFM"),
             otp_device=_optional_text(section, "otp_device"),
+            overrides=_parse_overrides(section.get("overrides"), "uafm", path),
         )
     if "cmuj" in raw and raw["cmuj"] is not None:
         section = raw["cmuj"]
@@ -136,6 +352,7 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             subgroup=subgroup,
             year=str(section.get("year") or "IV"),
             calendar=str(section.get("calendar") or "CMUJ"),
+            overrides=_parse_overrides(section.get("overrides"), "cmuj", path),
         )
     if "uj_open" in raw and raw["uj_open"] is not None:
         section = raw["uj_open"]
@@ -146,5 +363,6 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             or DEFAULT_UJ_OPEN_CALENDAR,
             center=_uj_open_center(section),
             radius_km=_uj_open_radius(section),
+            overrides=_parse_overrides(section.get("overrides"), "uj_open", path),
         )
     return ProvidersConfig(uafm=uafm, cmuj=cmuj, uj_open=uj_open)

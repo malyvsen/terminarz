@@ -606,10 +606,14 @@ version = "0.1.0"
 source = { editable = "libs/providers-config" }
 dependencies = [
     { name = "pyyaml" },
+    { name = "schedule-types" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "pyyaml", specifier = ">=6.0.0" }]
+requires-dist = [
+    { name = "pyyaml", specifier = ">=6.0.0" },
+    { name = "schedule-types", editable = "libs/schedule-types" },
+]
 
 [[package]]
 name = "pyasn1"
