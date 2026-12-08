@@ -16,6 +16,7 @@ members = [
     "sync",
     "terminarz",
     "uafm-timetable",
+    "uj-open",
 ]
 
 [[package]]
@@ -1008,6 +1009,17 @@ requires-dist = [
     { name = "schedule-types", editable = "libs/schedule-types" },
     { name = "selenium", specifier = ">=4.0.0" },
 ]
+
+[[package]]
+name = "uj-open"
+version = "0.1.0"
+source = { editable = "libs/uj-open" }
+dependencies = [
+    { name = "schedule-types" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "schedule-types", editable = "libs/schedule-types" }]
 
 [[package]]
 name = "uritemplate"

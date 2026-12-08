@@ -1,0 +1,166 @@
+"""Listing sweep and detail-page parsing for the UJ public calendar.
+
+Only the standard library is used: the main view covers roughly ten days
+ahead, so collection steps `?day=YYYYMMDD` weekly through the window and
+unions the article IDs before fetching each detail page.
+"""
+
+import html as html_module
+import logging
+import re
+import urllib.request
+from collections.abc import Callable
+from datetime import date as Date
+from datetime import time as Time
+
+from .models import RawEvent
+
+logger = logging.getLogger(__name__)
+
+__all__ = [
+    "BASE_URL",
+    "DetailFetcher",
+    "ListingFetcher",
+    "detail_url",
+    "extract_article_ids",
+    "fetch_detail_html",
+    "fetch_listing_html",
+    "listing_url",
+    "parse_detail",
+]
+
+BASE_URL = "https://www.uj.edu.pl"
+_PORTLET = "56_INSTANCE_5De61CKaqzOl"
+_GROUP_ID = "10172"
+
+ListingFetcher = Callable[[Date], str]
+DetailFetcher = Callable[[str], str]
+
+_HREF_RE = re.compile(r"/kalendarz/-/journal_content/[^\s\"'<>]+")
+_TITLE_RE = re.compile(
+    r'page-sub-heading__title">(.*?)</h2>',
+    re.DOTALL,
+)
+_FIELD_RE = re.compile(
+    r'event-section__list-title">(.*?)</span>\s*'
+    r'<span[^>]*class="event-section__list-content"[^>]*>(.*?)</span>',
+    re.DOTALL,
+)
+_DATE_RE = re.compile(r"(\d{2})\.(\d{2})\.(\d{4})")
+_CLOCK_RE = re.compile(r"(\d{1,2})[.:](\d{2})")
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def listing_url(day: Date) -> str:
+    return f"{BASE_URL}/kalendarz?day={day.strftime('%Y%m%d')}"
+
+
+def detail_url(article_id: str) -> str:
+    return f"{BASE_URL}/kalendarz/-/journal_content/{_PORTLET}/{_GROUP_ID}/{article_id}"
+
+
+def _fetch(url: str) -> str:
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+        charset = response.headers.get_content_charset() or "utf-8"
+        return response.read().decode(charset, errors="replace")
+
+
+def fetch_listing_html(day: Date) -> str:
+    return _fetch(listing_url(day))
+
+
+def fetch_detail_html(article_id: str) -> str:
+    return _fetch(detail_url(article_id))
+
+
+def extract_article_ids(html: str) -> set[str]:
+    found: set[str] = set()
+    for href in _HREF_RE.findall(html):
+        tail = href.rstrip("/").split("/")[-1].split("?")[0].split("#")[0]
+        if tail.isdigit():
+            found.add(tail)
+    return found
+
+
+def _clean(value: str) -> str:
+    text = _TAG_RE.sub("", value)
+    text = html_module.unescape(text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+def _body_text(html: str) -> str:
+    start = html.find("article__content")
+    segment = html[start:] if start >= 0 else html
+    end = segment.find("</article>")
+    if end >= 0:
+        segment = segment[:end]
+    text = segment.replace("</p>", "\n").replace("<br", "\n<br")
+    text = _TAG_RE.sub("", text)
+    text = html_module.unescape(text)
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.split("\n")]
+    return "\n".join(line for line in lines if line)
+
+
+def _parse_date_range(raw: str, article_id: str) -> tuple[Date, Date]:
+    found = _DATE_RE.findall(raw)
+    if not found:
+        raise ValueError(f"Bad Data {raw!r} in UJ article {article_id}")
+    days = [Date(int(year), int(month), int(day)) for day, month, year in found]
+    if len(days) == 1:
+        return (days[0], days[0])
+    if len(days) == 2:
+        first, second = days
+        if second < first:
+            raise ValueError(f"Bad Data range {raw!r} in UJ article {article_id}")
+        return (first, second)
+    raise ValueError(f"Bad Data range {raw!r} in UJ article {article_id}")
+
+
+def _parse_clock(raw: str, article_id: str) -> Time:
+    match = _CLOCK_RE.search(raw.strip())
+    if match is None:
+        raise ValueError(f"Bad clock {raw!r} in UJ article {article_id}")
+    hour, minute = (int(part) for part in match.groups())
+    try:
+        return Time(hour, minute)
+    except ValueError:
+        raise ValueError(f"Bad clock {raw!r} in UJ article {article_id}") from None
+
+
+def parse_detail(article_id: str, url: str, html: str) -> RawEvent:
+    title_match = _TITLE_RE.search(html)
+    if title_match is None or not _clean(title_match.group(1)):
+        raise ValueError(f"Missing title in UJ article {article_id}")
+    title = _clean(title_match.group(1))
+    fields = {
+        _clean(name).rstrip(":"): _clean(value)
+        for name, value in _FIELD_RE.findall(html)
+    }
+    if "Data" not in fields:
+        raise ValueError(f"Missing Data in UJ article {article_id}")
+    date_start, date_end = _parse_date_range(fields["Data"], article_id)
+    start_clock = (
+        _parse_clock(fields["Czas rozpoczęcia"], article_id)
+        if fields.get("Czas rozpoczęcia")
+        else None
+    )
+    end_clock = (
+        _parse_clock(fields["Czas zakończenia"], article_id)
+        if fields.get("Czas zakończenia")
+        else None
+    )
+    return RawEvent(
+        article_id=article_id,
+        url=url,
+        title=title,
+        date_start=date_start,
+        date_end=date_end,
+        start_clock=start_clock,
+        end_clock=end_clock,
+        venue=fields.get("Miejsce", ""),
+        organizer=fields.get("Organizator", ""),
+        contact=fields.get("Kontakt", ""),
+        website=fields.get("Witryna internetowa wydarzenia", ""),
+        description=_body_text(html),
+    )
