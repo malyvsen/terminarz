@@ -36,16 +36,16 @@ def test_field_placement():
     assert event.source.url == "dziekanat-export"
     assert event.source.row == "evt-1@dziekanat"
     assert event.description == (
-        "Lecturer: dr hab. Lucjan Wróblewski\n"
-        "Credit: Zaliczenie ocena\n"
-        "Notes: Zajęcia odwołane Online"
+        "Prowadzący: dr hab. Lucjan Wróblewski\n"
+        "Forma zaliczenia: Zaliczenie ocena\n"
+        "Uwagi: Zajęcia odwołane Online"
     )
 
 
 def test_empty_notes_omitted():
     events = events_from_ical(parse_ical(SAMPLE))
     assert events[1].description == (
-        "Lecturer: mgr Leokadia Piotrowska\nCredit: Zaliczenie"
+        "Prowadzący: mgr Leokadia Piotrowska\nForma zaliczenia: Zaliczenie"
     )
     assert events[1].kind == "War"
 

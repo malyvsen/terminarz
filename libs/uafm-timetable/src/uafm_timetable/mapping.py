@@ -49,13 +49,13 @@ def _event_from_record(record: IcalEvent, provider: str, source_url: str) -> Eve
     description_lines: list[str] = []
     lecturer = normalize_text(fields.get("Prowadzący"))
     if lecturer:
-        description_lines.append(f"Lecturer: {lecturer}")
+        description_lines.append(f"Prowadzący: {lecturer}")
     credit = normalize_text(fields.get("Forma zaliczenia"))
     if credit:
-        description_lines.append(f"Credit: {credit}")
+        description_lines.append(f"Forma zaliczenia: {credit}")
     notes = normalize_text(fields.get("Uwagi"))
     if notes:
-        description_lines.append(f"Notes: {notes}")
+        description_lines.append(f"Uwagi: {notes}")
     return Event(
         provider=provider,
         title=title,
