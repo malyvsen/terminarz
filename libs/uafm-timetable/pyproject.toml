@@ -3,7 +3,6 @@ name = "uafm-timetable"
 version = "0.1.0"
 requires-python = ">=3.15"
 dependencies = [
-    "pdfplumber>=0.11.0",
     "pyotp>=2.9.0",
     "schedule-types",
     "selenium>=4.0.0",

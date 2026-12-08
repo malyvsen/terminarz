@@ -993,7 +993,6 @@ name = "uafm-timetable"
 version = "0.1.0"
 source = { editable = "libs/uafm-timetable" }
 dependencies = [
-    { name = "pdfplumber" },
     { name = "pyotp" },
     { name = "schedule-types" },
     { name = "selenium" },
@@ -1001,7 +1000,6 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "pdfplumber", specifier = ">=0.11.0" },
     { name = "pyotp", specifier = ">=2.9.0" },
     { name = "schedule-types", editable = "libs/schedule-types" },
     { name = "selenium", specifier = ">=4.0.0" },

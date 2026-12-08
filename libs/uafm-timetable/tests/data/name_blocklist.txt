@@ -1,4 +1,0 @@
-# Real lecturer and student surnames that must never appear in fixtures.
-# One entry per line; lines starting with # and blank lines are ignored.
-# Add surnames seen in real downloads here so the guard test fails if a
-# fixture ever copies them.

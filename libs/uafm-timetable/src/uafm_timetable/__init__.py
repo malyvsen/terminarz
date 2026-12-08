@@ -3,19 +3,17 @@
 from .browser import choose_otp_device, fetch_timetable_ical
 from .credentials import Credentials
 from .download import download_export
-from .mapping import rows_to_events
-from .tables import UafmRow, parse_pdf_tables, parse_tables
-from .texts import canonicalize_room, clean_subject
+from .ics import FORM_TOKENS, IcalEvent, normalize_text, parse_ical
+from .mapping import events_from_ical
 
 __all__ = [
     "Credentials",
-    "UafmRow",
-    "canonicalize_room",
+    "FORM_TOKENS",
+    "IcalEvent",
     "choose_otp_device",
-    "clean_subject",
     "download_export",
+    "events_from_ical",
     "fetch_timetable_ical",
-    "parse_pdf_tables",
-    "parse_tables",
-    "rows_to_events",
+    "normalize_text",
+    "parse_ical",
 ]

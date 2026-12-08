@@ -1,60 +1,107 @@
-"""Mapping from parsed UAFM rows to canonical events."""
+"""Mapping from parsed UAFM iCal records to canonical events."""
 
 import logging
+import re
 from datetime import datetime
 
 from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
-from .tables import UafmRow
+from .ics import FORM_TOKENS, IcalEvent, normalize_text
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["rows_to_events"]
+__all__ = ["events_from_ical"]
+
+_FIELD_RE = re.compile(
+    r"(Grupy|Przedmiot|Sala|Prowadzący|Forma zaliczenia|Forma zajęć|Uwagi"
+    r"|Data zajęć|Czas od|Czas do|Liczba godzin):"
+)
+
+# The export renders the whole plan entry; the scheduling duplicates (Data
+# zajęć, Czas od/do, Liczba godzin) and the constant form flag (Forma zajęć)
+# carry no information beyond DTSTART/DTEND, so they are recognized but never
+# mapped. Anything else unknown fails loud in _description_fields.
+_FIELD_RE = re.compile(
+    r"(Grupy|Przedmiot|Sala|Prowadzący|Forma zaliczenia|Forma zajęć|Uwagi"
+    r"|Data zajęć|Czas od|Czas do|Liczba godzin):"
+)
+
+_HEADER_LINES = frozenset({"Plan Studenta"})
 
 
-def _moment(day, clock: str) -> datetime:
-    hour, minute = (int(part) for part in clock.split(":"))
-    return datetime(day.year, day.month, day.day, hour, minute, tzinfo=WARSAW)
-
-
-def rows_to_events(
-    rows: list[UafmRow],
+def events_from_ical(
+    records: list[IcalEvent],
     provider: str = "uafm",
     source_url: str = "dziekanat-export",
 ) -> list[Event]:
-    events: list[Event] = []
-    for item in rows:
-        start = _moment(item.day, item.start)
-        end = _moment(item.day, item.end)
-        if end <= start:
-            raise ValueError(f"End before start on {item.day} {item.start}-{item.end}")
-        description_lines: list[str] = []
-        if item.form:
-            description_lines.append(f"Form: {item.form}")
-        if item.lecturer:
-            description_lines.append(f"Lecturer: {item.lecturer}")
-        if item.credit_form:
-            description_lines.append(f"Credit: {item.credit_form}")
-        if item.notes:
-            description_lines.append(f"Notes: {item.notes}")
-        events.append(
-            Event(
-                provider=provider,
-                title=item.subject,
-                start=start,
-                end=end,
-                subject=item.subject,
-                kind=item.form or "class",
-                source=SourceLocator(
-                    url=source_url,
-                    page=item.page,
-                    table="timetable",
-                    row=item.row,
-                ),
-                location=item.room,
-                description="\n".join(description_lines),
-            )
-        )
-    logger.info("Mapped %d UAFM rows to events", len(events))
+    events = [_event_from_record(record, provider, source_url) for record in records]
+    logger.info("Mapped %d UAFM iCal records to events", len(events))
     return events
+
+
+def _event_from_record(record: IcalEvent, provider: str, source_url: str) -> Event:
+    title = normalize_text(record.summary)
+    fields = _description_fields(record)
+    subject = normalize_text(fields.get("Przedmiot")) or title
+    if not title or not subject:
+        raise ValueError(f"Empty subject in event {record.uid}")
+    kind = _form_kind(record, fields.get("Grupy", ""))
+    start = _moment(record, "DTSTART", record.dtstart)
+    end = _moment(record, "DTEND", record.dtend)
+    if end <= start:
+        raise ValueError(f"End before start in event {record.uid}")
+    description_lines: list[str] = []
+    lecturer = normalize_text(fields.get("Prowadzący"))
+    if lecturer:
+        description_lines.append(f"Lecturer: {lecturer}")
+    credit = normalize_text(fields.get("Forma zaliczenia"))
+    if credit:
+        description_lines.append(f"Credit: {credit}")
+    notes = normalize_text(fields.get("Uwagi"))
+    if notes:
+        description_lines.append(f"Notes: {notes}")
+    return Event(
+        provider=provider,
+        title=title,
+        start=start,
+        end=end,
+        subject=subject,
+        kind=kind,
+        source=SourceLocator(url=source_url, table="ical", row=record.uid),
+        location=normalize_text(fields.get("Sala")),
+        description="\n".join(description_lines),
+    )
+
+
+def _description_fields(record: IcalEvent) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    current: str | None = None
+    for raw_line in record.description.split("\n"):
+        line = raw_line.strip()
+        match = _FIELD_RE.match(line)
+        if match is not None:
+            current = match.group(1)
+            fields[current] = line[match.end() :].strip()
+        elif current is not None:
+            fields[current] += "\n" + line
+        elif line and line not in _HEADER_LINES:
+            raise ValueError(f"Unexpected description line in event {record.uid}")
+    return fields
+
+
+def _form_kind(record: IcalEvent, raw: str) -> str:
+    kind = normalize_text(raw)
+    if kind.lower() not in FORM_TOKENS:
+        raise ValueError(f"Unknown Grupy form {raw!r} in event {record.uid}")
+    return kind
+
+
+def _moment(record: IcalEvent, field: str, value: str) -> datetime:
+    try:
+        naive = datetime.strptime(value, "%Y%m%dT%H%M%S")
+    except ValueError:
+        raise ValueError(
+            f"Bad {field} {value!r} in event {record.uid}: expected YYYYMMDDTHHMMSS"
+        ) from None
+    return naive.replace(tzinfo=WARSAW)

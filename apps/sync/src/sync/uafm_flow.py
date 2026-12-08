@@ -7,7 +7,7 @@ from pathlib import Path
 
 from providers_config import UafmConfig
 from schedule_types import Event
-from uafm_timetable import Credentials, parse_pdf_tables, rows_to_events
+from uafm_timetable import Credentials, events_from_ical, parse_ical
 
 logger = logging.getLogger(__name__)
 
@@ -38,9 +38,9 @@ def collect_uafm(
     except Exception as exc:
         raise RuntimeError(f"UAFM download failed: {exc}") from exc
     try:
-        rows = parse_pdf_tables(str(dest))
+        records = parse_ical(dest.read_text(encoding="utf-8"))
     except Exception as exc:
         raise RuntimeError(f"UAFM parse failed: {exc}") from exc
-    events = rows_to_events(rows, provider="uafm", source_url="dziekanat-export")
+    events = events_from_ical(records, provider="uafm", source_url="dziekanat-export")
     logger.info("Collected %d UAFM events", len(events))
     return events
