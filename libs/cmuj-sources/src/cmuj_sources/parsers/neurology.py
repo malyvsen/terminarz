@@ -8,6 +8,7 @@ from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
 from ..catalog import CatalogEntry
+from ..groups import neurology_code
 
 __all__ = ["parse_neurology_workbook"]
 
@@ -51,7 +52,8 @@ def _academic_year(entry: CatalogEntry, month: int) -> int:
 def parse_neurology_workbook(
     path: str,
     entry: CatalogEntry,
-    student_group: str,
+    dean_group: str,
+    subgroup: str | None = None,
 ) -> list[Event]:
     workbook = load_workbook(path, data_only=True)
     sheet = workbook.active
@@ -86,7 +88,7 @@ def parse_neurology_workbook(
     if current:
         runs.append((current[0], current))
     subject = entry.subject or "Neurologia"
-    student_code = str(student_group).strip()
+    student_code = neurology_code(dean_group, subgroup)
     student_col = None
     student_kind_col = 0
     student_loc_col = 0

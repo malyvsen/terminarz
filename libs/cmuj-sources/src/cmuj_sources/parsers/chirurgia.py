@@ -113,9 +113,9 @@ def parse_chirurgia_pdf(pdf_path: str, entry: CatalogEntry) -> list[dict]:
 def parse_chirurgia_tables(
     rows: list[dict],
     entry: CatalogEntry,
-    student_group: str,
+    dean_group: str,
 ) -> list[Event]:
-    wanted = dean_number(student_group)
+    wanted = dean_number(dean_group)
     subject_default = entry.subject or "Chirurgia"
     events: list[Event] = []
     for index, item in enumerate(rows):

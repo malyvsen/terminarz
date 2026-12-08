@@ -162,12 +162,12 @@ def test_neurology_real_shape(tmp_path):
     path = tmp_path / "neuro.xlsx"
     _neuro_book(path)
     entry = _entry(kind="neurology-rozpis")
-    events = parse_neurology_workbook(str(path), entry, "8B")
+    events = parse_neurology_workbook(str(path), entry, "8", "8.2")
     assert len(events) == 1
     assert events[0].location == "NSSU1"
     assert events[0].kind == "seminar"
     assert events[0].start == datetime(2026, 10, 2, 8, 30, tzinfo=WARSAW)
-    assert parse_neurology_workbook(str(path), entry, "9Z") == []
+    assert parse_neurology_workbook(str(path), entry, "9", "9.3") == []
 
 
 def test_neurology_bad_date_raises(tmp_path):
@@ -181,7 +181,7 @@ def test_neurology_bad_date_raises(tmp_path):
     path = tmp_path / "bad.xlsx"
     book.save(path)
     with pytest.raises(ValueError, match="Bad neurology date"):
-        parse_neurology_workbook(str(path), _entry(), "8B")
+        parse_neurology_workbook(str(path), _entry(), "8", "8.2")
 
 
 def test_interna_subgroup_collapse():
@@ -350,6 +350,9 @@ def test_okulistyka_real_shape(tmp_path):
     scoped = parse_okulistyka_document(str(path), entry, "8", "8.2")
     assert {e.kind for e in scoped} == {"rotation", "seminar", "clinical"}
     assert all("B" in e.title for e in scoped if e.kind == "rotation")
+    scoped_unit = parse_okulistyka_document(str(path), entry, "8", "8.2.1")
+    assert {e.kind for e in scoped_unit} == {"rotation", "seminar", "clinical"}
+    assert all("B" in e.title for e in scoped_unit if e.kind == "rotation")
 
     sem_entry = _entry(kind="okulistyka-seminaria", groups=("8", "9"))
     sem_path = tmp_path / "sem.docx"

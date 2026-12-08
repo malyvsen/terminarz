@@ -48,11 +48,20 @@ def test_hardcoded_catalog_has_all_entries():
 
 def test_current_for_group_skips_index_and_calendar():
     catalog = get_catalog()
-    entries = catalog.current_for_group("IV", "11A")
+    entries = catalog.current_for_group("IV", "11")
     kinds = {entry.kind for entry in entries}
     assert "neurology-rozpis" in kinds
     assert "master-index" not in kinds
     assert "kalendarz" not in kinds
+
+
+def test_current_for_group_bare_dean_selects_all_sources():
+    catalog = get_catalog()
+    kinds = {entry.kind for entry in catalog.current_for_group("IV", "8")}
+    assert "neurology-rozpis" in kinds
+    assert "interna" in kinds
+    assert "chirurgia" in kinds
+    assert "okulistyka" in kinds
 
 
 def test_duplicate_keys_rejected():

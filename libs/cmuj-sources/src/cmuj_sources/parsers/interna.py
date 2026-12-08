@@ -142,12 +142,12 @@ def _moment(day: date, clock: str) -> datetime:
 def parse_interna_tables(
     tables: list[dict],
     entry: CatalogEntry,
-    student_group: str,
+    dean_group: str,
     subgroup: str | None,
 ) -> list[Event]:
     dean, exercise, unit = parse_subgroup(subgroup)
-    if str(student_group).strip() != dean:
-        raise ValueError(f"Subgroup dean {dean} does not match group {student_group}")
+    if str(dean_group).strip() != dean:
+        raise ValueError(f"Subgroup dean {dean} does not match group {dean_group}")
     subject = entry.subject or "Choroby wewnętrzne"
     codes = entry.subject_codes
     events: list[Event] = []

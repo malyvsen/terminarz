@@ -37,16 +37,16 @@ def parse_source_file(
     path: str,
     entry: CatalogEntry,
     weeks: TeachingWeeks,
-    student_group: str,
+    dean_group: str,
     subgroup: str | None,
     now: datetime,
     tables: list[dict[str, Any]] | None = None,
 ) -> list[Event]:
     ensure_aware(now)
     if entry.kind == "rotation-matrix":
-        events = extract_matrix_events(path, entry, weeks, student_group)
+        events = extract_matrix_events(path, entry, weeks, dean_group)
     elif entry.kind == "neurology-rozpis":
-        events = parse_neurology_workbook(path, entry, student_group)
+        events = parse_neurology_workbook(path, entry, dean_group, subgroup)
     elif entry.kind == "interna":
         if tables is None:
             from .interna import parse_interna_pdf
@@ -54,7 +54,7 @@ def parse_source_file(
             records = parse_interna_pdf(path, entry, weeks)
         else:
             records = tables
-        events = parse_interna_tables(records, entry, student_group, subgroup)
+        events = parse_interna_tables(records, entry, dean_group, subgroup)
     elif entry.kind == "chirurgia":
         if tables is None:
             from .chirurgia import parse_chirurgia_pdf
@@ -62,11 +62,11 @@ def parse_source_file(
             records = parse_chirurgia_pdf(path, entry)
         else:
             records = tables
-        events = parse_chirurgia_tables(records, entry, student_group)
+        events = parse_chirurgia_tables(records, entry, dean_group)
     elif entry.kind == "okulistyka":
-        events = parse_okulistyka_document(path, entry, student_group, subgroup)
+        events = parse_okulistyka_document(path, entry, dean_group, subgroup)
     elif entry.kind == "okulistyka-seminaria":
-        events = parse_okulistyka_seminaria(path, entry, student_group)
+        events = parse_okulistyka_seminaria(path, entry, dean_group)
     else:
         raise ValueError(f"Kind {entry.kind} never parses into events")
     upcoming = [event for event in events if event.end > now]

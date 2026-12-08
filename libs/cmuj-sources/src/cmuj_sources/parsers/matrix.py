@@ -273,12 +273,12 @@ def extract_matrix_events(
     pdf_path: str,
     entry: CatalogEntry,
     weeks: TeachingWeeks,
-    student_group: str,
+    dean_group: str,
 ) -> list[Event]:
     import pdfplumber
 
     events: list[Event] = []
-    wanted = str(student_group).strip()
+    wanted = str(dean_group).strip()
     dean = dean_number(wanted)
     with pdfplumber.open(pdf_path) as pdf:
         colors: dict = {}

@@ -11,7 +11,7 @@ from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
 from ..catalog import CatalogEntry
-from ..groups import dean_number, parse_subgroup
+from ..groups import SUB_LETTERS, dean_number, exercise_letter
 
 logger = logging.getLogger(__name__)
 
@@ -21,8 +21,6 @@ GROUP_RE = re.compile(r"^\s*Grupa\s+(\d+)\s*$", re.IGNORECASE)
 DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?")
 SUBGROUP_CELL_RE = re.compile(r"^\s*(\d+)\s*$")
 SEMINAR_SCOPE_RE = re.compile(r"\(\s*(\d+)\s*\)")
-
-SUB_LETTERS = {"1": "A", "2": "B", "3": "C"}
 
 NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 
@@ -74,19 +72,16 @@ def _body_tables(doc: DocxDocument) -> list[tuple[str | None, Table]]:
 
 
 def _wanted_letter(subgroup: str | None) -> str | None:
-    if not subgroup:
-        return None
-    _, exercise, unit = parse_subgroup(subgroup)
-    return SUB_LETTERS.get(unit or exercise, unit or exercise)
+    return exercise_letter(subgroup)
 
 
 def parse_okulistyka_document(
     path: str,
     entry: CatalogEntry,
-    student_group: str,
+    dean_group: str,
     subgroup: str | None = None,
 ) -> list[Event]:
-    wanted_dean = dean_number(student_group)
+    wanted_dean = dean_number(dean_group)
     letter = _wanted_letter(subgroup)
     first_year, second_year = _academic_years(entry)
     subject = entry.subject or "Okulistyka"
@@ -201,9 +196,9 @@ def _parse_clock(raw: str) -> tuple[str, str]:
 def parse_okulistyka_seminaria(
     path: str,
     entry: CatalogEntry,
-    student_group: str,
+    dean_group: str,
 ) -> list[Event]:
-    wanted = dean_number(student_group)
+    wanted = dean_number(dean_group)
     first_year, second_year = _academic_years(entry)
     subject = entry.subject or "Okulistyka"
     document = Document(path)

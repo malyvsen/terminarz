@@ -4,6 +4,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Literal, get_args
 
+from .groups import covers
+
 Kind = Literal[
     "master-index",
     "rotation-matrix",
@@ -118,7 +120,7 @@ class Catalog:
                 continue
             if entry.year is not None and entry.year != year:
                 continue
-            if entry.groups and group_text not in entry.groups:
+            if not covers(entry.groups, group_text):
                 continue
             matching.append(entry)
         return matching
@@ -188,7 +190,7 @@ CATALOG = Catalog(
             year="IV",
             subject="Neurologia",
             current=True,
-            groups=("8A", "8B", "8C", "11A", "11B", "11C"),
+            groups=("8", "11"),
             note="Link says WL 8 i 11; row-3 subgroup headers are the truth.",
         ),
         CatalogEntry(
@@ -199,7 +201,7 @@ CATALOG = Catalog(
             year="IV",
             subject="Neurologia",
             current=True,
-            groups=("1A", "1B", "1C", "2A", "2B", "2C"),
+            groups=("1", "2"),
             note=(
                 "Direct send, no public URL (department page links only"
                 " the WL 8/11 file). Sheet 'Gr 9 i 10 WL' of 'Rozpis zajęć"
