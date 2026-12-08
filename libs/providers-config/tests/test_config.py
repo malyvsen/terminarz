@@ -154,7 +154,8 @@ def test_drop_rule_round_trip(tmp_path):
         _uafm_header() + "  overrides:\n"
         "    - match:\n"
         "        subject: dykcja\n"
-        "        weekday: tue\n",
+        "        weekday: tue\n"
+        "      drop: true\n",
     )
     config = load_providers(tmp_path)
     assert config.uafm is not None
@@ -162,6 +163,79 @@ def test_drop_rule_round_trip(tmp_path):
     assert isinstance(rule, DropRule)
     assert rule.match.subject == "dykcja"
     assert rule.match.weekday == 1
+
+
+def test_bare_match_fails_fast(tmp_path):
+    _write_providers(
+        tmp_path,
+        _uafm_header() + "  overrides:\n    - match:\n        subject: dykcja\n",
+    )
+    with pytest.raises(
+        ValueError, match=r"uafm.*overrides\[0\].*needs `set` or `drop`"
+    ):
+        load_providers(tmp_path)
+
+
+def test_match_set_drop_conflict_fails_fast(tmp_path):
+    _write_providers(
+        tmp_path,
+        _uafm_header() + "  overrides:\n"
+        "    - match:\n"
+        "        subject: dykcja\n"
+        "      set:\n"
+        '        start: "15:00"\n'
+        "      drop: true\n",
+    )
+    with pytest.raises(
+        ValueError, match=r"uafm.*overrides\[0\].*cannot be combined with `drop`"
+    ):
+        load_providers(tmp_path)
+
+
+@pytest.mark.parametrize("bad_drop", ["false", '"yes"', "1"])
+def test_non_true_drop_fails_fast(tmp_path, bad_drop):
+    _write_providers(
+        tmp_path,
+        _uafm_header() + "  overrides:\n"
+        "    - match:\n"
+        "        subject: dykcja\n"
+        f"      drop: {bad_drop}\n",
+    )
+    with pytest.raises(ValueError, match=r"uafm.*overrides\[0\].*`drop` must be true"):
+        load_providers(tmp_path)
+
+
+def test_drop_without_match_fails_fast(tmp_path):
+    _write_providers(
+        tmp_path,
+        _uafm_header() + "  overrides:\n    - drop: true\n",
+    )
+    with pytest.raises(ValueError, match=r"uafm.*overrides\[0\].*needs `match`"):
+        load_providers(tmp_path)
+
+
+def test_set_without_match_fails_fast(tmp_path):
+    _write_providers(
+        tmp_path,
+        _uafm_header() + '  overrides:\n    - set:\n        start: "15:00"\n',
+    )
+    with pytest.raises(ValueError, match=r"uafm.*overrides\[0\].*needs `match`"):
+        load_providers(tmp_path)
+
+
+def test_add_drop_conflict_fails_fast(tmp_path):
+    _write_providers(
+        tmp_path,
+        _uafm_header() + "  overrides:\n"
+        "    - add:\n"
+        "        date: 2026-12-15\n"
+        '        start: "12:30"\n'
+        '        end: "14:00"\n'
+        "        subject: Emisja głosu\n"
+        "      drop: true\n",
+    )
+    with pytest.raises(ValueError, match=r"uafm.*overrides\[0\].*cannot be combined"):
+        load_providers(tmp_path)
 
 
 @pytest.mark.parametrize("clock", ['"25:00"', '"nope"', "12", "750"])

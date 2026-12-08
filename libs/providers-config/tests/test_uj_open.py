@@ -54,7 +54,11 @@ def test_uj_open_bad_skip_paid_fails_fast(tmp_path, value):
 def test_uj_open_overrides_use_hyphen_id(tmp_path):
     _write_providers(
         tmp_path,
-        "uj-open:\n  overrides:\n    - match:\n        subject: emisja\n",
+        "uj-open:\n"
+        "  overrides:\n"
+        "    - match:\n"
+        "        subject: emisja\n"
+        "      drop: true\n",
     )
     config = load_providers(tmp_path)
     (rule,) = config.overrides_for("uj-open")

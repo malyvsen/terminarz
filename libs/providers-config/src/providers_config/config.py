@@ -306,26 +306,36 @@ def _parse_overrides(
         where = f"Invalid {provider} overrides[{index}] in {path}"
         if not isinstance(item, dict):
             raise ValueError(f"{where}: must be a mapping")
-        unknown = set(item) - {"add", "match", "set"}
+        unknown = set(item) - {"add", "match", "set", "drop"}
         if unknown:
             raise ValueError(f"{where}: unknown key {sorted(unknown)[0]!r}")
         if "add" in item:
-            if "match" in item or "set" in item:
+            if "match" in item or "set" in item or "drop" in item:
                 raise ValueError(
-                    f"{where}: `add` cannot be combined with `match`/`set`"
+                    f"{where}: `add` cannot be combined with `match`/`set`/`drop`"
                 )
             rules.append(_parse_add(item["add"], where))
         elif "match" in item:
             matcher = _parse_match(item["match"], where)
-            if "set" in item:
+            has_set = "set" in item
+            has_drop = "drop" in item
+            if has_set and has_drop:
+                raise ValueError(f"{where}: `set` cannot be combined with `drop`")
+            if has_drop:
+                if item["drop"] is not True:
+                    raise ValueError(f"{where}: `drop` must be true")
+                rules.append(DropRule(match=matcher))
+            elif has_set:
                 update = _parse_set(item["set"], where)
                 try:
                     rules.append(AdjustRule(match=matcher, set=update))
                 except ValueError as exc:
                     raise ValueError(f"{where}: {exc}") from None
             else:
-                rules.append(DropRule(match=matcher))
+                raise ValueError(f"{where}: `match` needs `set` or `drop`")
         else:
+            if "set" in item or "drop" in item:
+                raise ValueError(f"{where}: `set`/`drop` needs `match`")
             raise ValueError(f"{where}: needs `add` or `match`")
     return tuple(rules)
 
