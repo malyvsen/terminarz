@@ -272,3 +272,106 @@ def test_dry_run_performs_no_writes():
         0,
     )
     assert (service.inserts, service.patches, service.deletes) == before
+
+
+def test_dry_run_insert_logs_would_insert(caplog):
+    import logging
+
+    service = FakeCalendarService()
+    service.create_calendar("CMUJ", "Europe/Warsaw")
+    service.creates = service.inserts = service.patches = service.deletes = 0
+    event = make_event()
+    with caplog.at_level(logging.INFO):
+        caplog.clear()
+        result = sync(service, [event], dry_run=True)
+    assert (result.inserted, result.updated, result.deleted) == (1, 0, 0)
+    assert (service.inserts, service.patches, service.deletes) == (0, 0, 0)
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        "Would insert on" in message
+        and event.title in message
+        and event.start.isoformat() in message
+        for message in messages
+    )
+    assert not any(message.startswith("Insert ") for message in messages)
+
+
+def test_dry_run_patch_logs_would_patch(caplog):
+    import logging
+
+    service = FakeCalendarService()
+    sync(service, [make_event()])
+    before = (service.inserts, service.patches, service.deletes)
+    changed = make_event(location="Room 2")
+    with caplog.at_level(logging.INFO):
+        caplog.clear()
+        result = sync(service, [changed], dry_run=True)
+    assert (result.inserted, result.updated, result.deleted) == (0, 1, 0)
+    assert (service.inserts, service.patches, service.deletes) == before
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        "Would patch on" in message
+        and changed.title in message
+        and changed.start.isoformat() in message
+        for message in messages
+    )
+
+
+def test_dry_run_delete_logs_would_delete(caplog):
+    import logging
+
+    service = FakeCalendarService()
+    event = make_event()
+    sync(service, [event])
+    deletes_before = service.deletes
+    with caplog.at_level(logging.INFO):
+        caplog.clear()
+        result = sync(service, [], dry_run=True)
+    assert (result.inserted, result.updated, result.deleted) == (0, 0, 1)
+    assert service.deletes == deletes_before
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        "Would delete on" in message
+        and event.title in message
+        and event.start.isoformat() in message
+        for message in messages
+    )
+
+
+def test_real_run_logs_human_readable_events(caplog):
+    import logging
+
+    service = FakeCalendarService()
+    event = make_event()
+    with caplog.at_level(logging.INFO):
+        sync(service, [event])
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        "Inserted on" in message
+        and event.title in message
+        and event.start.isoformat() in message
+        for message in messages
+    )
+
+    changed = make_event(location="Room 2")
+    with caplog.at_level(logging.INFO):
+        caplog.clear()
+        sync(service, [changed])
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        "Patched on" in message
+        and changed.title in message
+        and changed.start.isoformat() in message
+        for message in messages
+    )
+
+    with caplog.at_level(logging.INFO):
+        caplog.clear()
+        sync(service, [])
+    messages = [record.getMessage() for record in caplog.records]
+    assert any(
+        "Deleted on" in message
+        and event.title in message
+        and event.start.isoformat() in message
+        for message in messages
+    )
