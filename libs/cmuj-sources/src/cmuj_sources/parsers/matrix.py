@@ -14,8 +14,9 @@ from ..weeks import TeachingWeeks
 logger = logging.getLogger(__name__)
 
 BLOCK_START = (8, 0)
-RODZINNA_BLOCK_START = (7, 30)
 BLOCK_END = (13, 30)
+# Faculty header starts Medycyna rodzinna at 07:30; other mornings run 08:00-13:30.
+BLOCK_START_BY_SUBJECT = {"Medycyna rodzinna": (7, 30)}
 SESSION_START = (14, 30)
 SESSION_END = (16, 45)
 LECTURE_START = (14, 30)
@@ -382,16 +383,13 @@ def _morning_blocks(
                 if subject is None:
                     continue
                 for day in weeks.dates_for("five_day", best_week):
-                    start_clock = (
-                        RODZINNA_BLOCK_START
-                        if subject == "Medycyna rodzinna"
-                        else BLOCK_START
-                    )
                     events.append(
                         Event(
                             provider="cmuj",
                             title=subject,
-                            start=_moment(day, start_clock),
+                            start=_moment(
+                                day, BLOCK_START_BY_SUBJECT.get(subject, BLOCK_START)
+                            ),
                             end=_moment(day, BLOCK_END),
                             subject=subject,
                             kind="block",

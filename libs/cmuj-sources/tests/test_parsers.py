@@ -81,7 +81,11 @@ def test_matrix_helpers():
     assert roman_to_int("XVIII") == 18
 
 
-def _matrix_pdf(path):
+def _matrix_pdf(
+    path,
+    block_subjects: tuple[str, str] = ("Chirurgia", "Ginekologia"),
+    extra_tables: bool = True,
+):
     doc = SimpleDocTemplate(str(path), pagesize=landscape(A4))
     grid = [
         ["Grupa \\ Tydzień", "1", "2", "3"],
@@ -96,7 +100,7 @@ def _matrix_pdf(path):
             ("BACKGROUND", (1, 2), (2, 2), colors.blue),
         ]
     )
-    legend = [["", "Chirurgia"], ["", "Ginekologia"], ["EBM", "Ebm Subject"]]
+    legend = [["", block_subjects[0]], ["", block_subjects[1]], ["EBM", "Ebm Subject"]]
     legend_style = TableStyle(
         [
             ("GRID", (0, 0), (-1, -1), 1, colors.black),
@@ -104,17 +108,22 @@ def _matrix_pdf(path):
             ("BACKGROUND", (0, 1), (0, 1), colors.red),
         ]
     )
+    story = [
+        Table(grid, style=grid_style),
+        Spacer(1, 24),
+        Table(legend, style=legend_style),
+    ]
+    if not extra_tables:
+        doc.build(story)
+        return
     sessions = [["Gr.", "Wt", "Sr"], ["8", "", "EBM"]]
     sessions_style = TableStyle([("GRID", (0, 0), (-1, -1), 1, colors.black)])
     lectures = [["Tydzień dydakt.", "1"], ["Pn", "Neu"]]
     lectures_style = TableStyle([("GRID", (0, 0), (-1, -1), 1, colors.black)])
     spring_lectures = [["20", "21", "22"], ["Neu", "", "2xLAR"]]
     spring_style = TableStyle([("GRID", (0, 0), (-1, -1), 1, colors.black)])
-    doc.build(
+    story.extend(
         [
-            Table(grid, style=grid_style),
-            Spacer(1, 24),
-            Table(legend, style=legend_style),
             Spacer(1, 24),
             Paragraph("tydzień 1-7", style=getSampleStyleSheet()["Normal"]),
             Table(sessions, style=sessions_style),
@@ -124,6 +133,7 @@ def _matrix_pdf(path):
             Table(spring_lectures, style=spring_style),
         ]
     )
+    doc.build(story)
 
 
 def test_matrix_synthetic_pdf(tmp_path):
@@ -157,39 +167,13 @@ def test_matrix_synthetic_pdf(tmp_path):
     assert by_date.get(_monday(22)) == "2xLAR"
 
 
-def _rodzinna_matrix_pdf(path):
-    doc = SimpleDocTemplate(str(path), pagesize=landscape(A4))
-    grid = [
-        ["Grupa \\ Tydzień", "1", "2"],
-        ["8", "", ""],
-    ]
-    grid_style = TableStyle(
-        [
-            ("GRID", (0, 0), (-1, -1), 1, colors.black),
-            ("BACKGROUND", (1, 1), (1, 1), colors.green),
-            ("BACKGROUND", (2, 1), (2, 1), colors.red),
-        ]
-    )
-    legend = [["", "Medycyna rodzinna"], ["", "Chirurgia"], ["EBM", "Ebm Subject"]]
-    legend_style = TableStyle(
-        [
-            ("GRID", (0, 0), (-1, -1), 1, colors.black),
-            ("BACKGROUND", (0, 0), (0, 0), colors.green),
-            ("BACKGROUND", (0, 1), (0, 1), colors.red),
-        ]
-    )
-    doc.build(
-        [
-            Table(grid, style=grid_style),
-            Spacer(1, 24),
-            Table(legend, style=legend_style),
-        ]
-    )
-
-
-def test_matrix_rodzinna_starts_at_0730(tmp_path):
+def test_matrix_medycyna_rodzinna_starts_at_0730(tmp_path):
     path = tmp_path / "rodzinna-matrix.pdf"
-    _rodzinna_matrix_pdf(path)
+    _matrix_pdf(
+        path,
+        block_subjects=("Medycyna rodzinna", "Chirurgia"),
+        extra_tables=False,
+    )
     entry = _entry(kind="rotation-matrix", groups=())
     events = extract_matrix_events(str(path), entry, WEEKS, "8")
     blocks = [e for e in events if e.kind == "block"]
