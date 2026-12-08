@@ -12,6 +12,5 @@ uafm:
 cmuj:
   calendar: CMUJ
   year: "IV"
-  group: "8"
-  # Quote to keep as string; narrows to one exercise unit.
-  # subgroup: "8.2"
+  # Canonical subgroup N.M[.K]; dean 8, okulistyka 2, neurology 8B are derived.
+  subgroup: "8.2"

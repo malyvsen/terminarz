@@ -109,7 +109,6 @@ def run_providers(
             assert config.cmuj is not None
             collection = collect_cmuj(
                 config.cmuj.year,
-                config.cmuj.group,
                 config.cmuj.subgroup,
                 window_start,
                 window_end,

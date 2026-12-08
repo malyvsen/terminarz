@@ -95,7 +95,7 @@ class FakeService:
 def _catalog_entry(
     key: str,
     academic: str = "2026/2027",
-    groups: tuple[str, ...] = ("8B",),
+    groups: tuple[str, ...] = ("8",),
     kind: Kind = "neurology-rozpis",
 ) -> CatalogEntry:
     return CatalogEntry(
@@ -129,7 +129,7 @@ def test_unknown_provider_error(tmp_path):
 
 
 def test_unknown_group_lists_known_groups(tmp_path):
-    config = ProvidersConfig(cmuj=CmujConfig(year="I", group="99"))
+    config = ProvidersConfig(cmuj=CmujConfig(year="I", subgroup="99.1"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
     with pytest.raises(ValueError, match="known groups"):
         run_providers(
@@ -143,7 +143,7 @@ def test_unknown_group_lists_known_groups(tmp_path):
 
 def test_relevant_failure_aborts_before_write(tmp_path):
     catalog = Catalog(entries=(_catalog_entry("rel"),))
-    config = ProvidersConfig(cmuj=CmujConfig(year="IV", group="8B"))
+    config = ProvidersConfig(cmuj=CmujConfig(year="IV", subgroup="8.2"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
     service = FakeService()
 
@@ -166,11 +166,11 @@ def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
 
     catalog = Catalog(
         entries=(
-            _catalog_entry("good", groups=("8B",)),
-            _catalog_entry("old", academic="2024/2025", groups=("8B",)),
+            _catalog_entry("good", groups=("8",)),
+            _catalog_entry("old", academic="2024/2025", groups=("8",)),
         )
     )
-    config = ProvidersConfig(cmuj=CmujConfig(year="IV", group="8B"))
+    config = ProvidersConfig(cmuj=CmujConfig(year="IV", subgroup="8.2"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW)
     service = FakeService()
 
@@ -225,7 +225,7 @@ def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
 
 def test_dry_run_performs_no_writes(tmp_path):
     catalog = Catalog(entries=(_catalog_entry("rel"),))
-    config = ProvidersConfig(cmuj=CmujConfig(year="IV", group="8B"))
+    config = ProvidersConfig(cmuj=CmujConfig(year="IV", subgroup="8.2"))
     options = RunOptions(providers=("cmuj",), state_dir=tmp_path, now=NOW, dry_run=True)
     service = FakeService()
     results = run_providers(

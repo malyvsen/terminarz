@@ -28,10 +28,9 @@ class UafmConfig:
 
 @dataclass(frozen=True)
 class CmujConfig:
+    subgroup: str
     year: str = "IV"
-    group: str = "8"
     calendar: str = "CMUJ"
-    subgroup: str | None = None
 
 
 @dataclass(frozen=True)
@@ -86,12 +85,11 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
         section = raw["cmuj"]
         if not isinstance(section, dict):
             raise ValueError("Invalid cmuj section: must be a mapping")
-        if "group" not in section or section.get("group") in (None, ""):
-            raise ValueError("Invalid cmuj section: group is required")
+        if "subgroup" not in section or section.get("subgroup") in (None, ""):
+            raise ValueError("Invalid cmuj section: subgroup is required")
         cmuj = CmujConfig(
+            subgroup=str(section["subgroup"]).strip(),
             year=str(section.get("year") or "IV"),
-            group=str(section.get("group")),
             calendar=str(section.get("calendar") or "CMUJ"),
-            subgroup=str(section["subgroup"]) if section.get("subgroup") else None,
         )
     return ProvidersConfig(uafm=uafm, cmuj=cmuj)

@@ -14,6 +14,7 @@ from cmuj_sources import (
     get_catalog,
     get_weeks,
     parse_source_file,
+    parse_subgroup,
     suppress_placeholders,
 )
 from schedule_types import Event
@@ -52,8 +53,7 @@ def _is_known_future(entry: CatalogEntry, window_end: datetime) -> bool:
 
 def collect_cmuj(
     year: str,
-    group: str,
-    subgroup: str | None,
+    subgroup: str,
     window_start: datetime,
     window_end: datetime,
     now: datetime,
@@ -66,9 +66,10 @@ def collect_cmuj(
     ]
     | None = None,
 ) -> CmujCollection:
+    dean_group, _, _ = parse_subgroup(subgroup)
     catalog = catalog if catalog is not None else get_catalog()
     weeks = get_weeks()
-    selected = catalog.current_for_group(year, group)
+    selected = catalog.current_for_group(year, dean_group)
     if not selected:
         known_groups = sorted(
             {
@@ -82,7 +83,7 @@ def collect_cmuj(
             {entry.year for entry in catalog.entries if entry.current and entry.year}
         )
         raise ValueError(
-            f"Unknown group {group!r} for year {year!r}; "
+            f"Unknown group {dean_group!r} for year {year!r}; "
             f"known groups: {', '.join(known_groups)}; "
             f"known years: {', '.join(known_years)}"
         )
@@ -104,7 +105,7 @@ def collect_cmuj(
                 continue
             raise RuntimeError(f"CMUJ fetch failed for {entry.key}: {exc}") from exc
         try:
-            parsed = do_parse(local, entry, weeks, group, subgroup, now)
+            parsed = do_parse(local, entry, weeks, dean_group, subgroup, now)
         except Exception as exc:
             if _is_known_past(entry, window_start):
                 logger.warning("Skipping past source %s: %s", entry.key, exc)
