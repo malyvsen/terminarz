@@ -1,11 +1,9 @@
 import logging
 from datetime import datetime
-from zoneinfo import ZoneInfo
 
 from providers_config import UjOpenConfig
-from uj_calendar import collect_uj_open, match_venue, parse_day
-
-WARSAW = ZoneInfo("Europe/Warsaw")
+from schedule_types import WARSAW
+from uj_calendar import collect_events, match_venue, parse_day
 
 _CENTER_ICS = (
     "/gen/event.ics?start=20261211T180000&end=20261211T193000"
@@ -55,7 +53,7 @@ def _window():
 
 def test_center_event_kept():
     start, end = _window()
-    events = collect_uj_open(
+    events = collect_events(
         start, end, UjOpenConfig(), fetch_fn=lambda day: CENTER_HTML
     )
     assert len(events) == 1
@@ -71,7 +69,7 @@ def test_center_event_kept():
 def test_ruczaj_event_dropped(caplog):
     start, end = _window()
     with caplog.at_level(logging.INFO):
-        events = collect_uj_open(
+        events = collect_events(
             start, end, UjOpenConfig(), fetch_fn=lambda day: RUCZAJ_HTML
         )
     assert events == []
@@ -80,7 +78,7 @@ def test_ruczaj_event_dropped(caplog):
 def test_unknown_venue_warned_and_kept(caplog):
     start, end = _window()
     with caplog.at_level(logging.WARNING):
-        events = collect_uj_open(
+        events = collect_events(
             start, end, UjOpenConfig(), fetch_fn=lambda day: UNKNOWN_HTML
         )
     assert len(events) == 1

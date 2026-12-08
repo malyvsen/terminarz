@@ -6,12 +6,13 @@ import urllib.parse
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from schedule_types.time import WARSAW
+from schedule_types import WARSAW
 
 __all__ = ["RawLecture", "clean_text", "parse_day", "parse_moment"]
 
 _ICS_RE = re.compile(r"/gen/event\.ics\?[^\"'\s<>]+")
 _DETAIL_RE = re.compile(r"/kalendarz/-/journal_content/[^\s\"'<>]+")
+_UJ_ROOT = "https://www.uj.edu.pl"
 
 
 @dataclass(frozen=True)
@@ -21,7 +22,7 @@ class RawLecture:
     end: datetime
     location: str
     description: str
-    detail_url: str | None
+    detail_url: str
 
 
 def clean_text(raw: str | None) -> str:
@@ -49,31 +50,20 @@ def parse_moment(raw: str | None, *, field: str) -> datetime:
 def parse_day(page_html: str, page_url: str) -> list[RawLecture]:
     unescaped = html_lib.unescape(page_html)
     blocks = re.split(r"post-excerpt--calendar", unescaped)
+    # Each event lives in its own container; without that markup every ics
+    # link on the page is still a lecture.
+    regions = blocks[1:] if len(blocks) > 1 else [unescaped]
     lectures: list[RawLecture] = []
     seen: set[str] = set()
-    for block in blocks[1:]:
-        ics_match = _ICS_RE.search(block)
-        if ics_match is None:
-            continue
-        ics_path = ics_match.group(0)
-        if ics_path in seen:
-            continue
-        seen.add(ics_path)
-        detail_match = _DETAIL_RE.search(block)
-        detail_url = (
-            f"https://www.uj.edu.pl{detail_match.group(0)}"
-            if detail_match
-            else page_url
-        )
-        lectures.append(_from_ics_link(ics_path, detail_url))
-    # Fallback for minimal fixtures without the full event container markup.
-    if not lectures:
-        for ics_match in _ICS_RE.finditer(unescaped):
+    for region in regions:
+        detail_match = _DETAIL_RE.search(region)
+        detail_url = f"{_UJ_ROOT}{detail_match.group(0)}" if detail_match else page_url
+        for ics_match in _ICS_RE.finditer(region):
             ics_path = ics_match.group(0)
             if ics_path in seen:
                 continue
             seen.add(ics_path)
-            lectures.append(_from_ics_link(ics_path, page_url))
+            lectures.append(_from_ics_link(ics_path, detail_url))
     return lectures
 
 

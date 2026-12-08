@@ -1,9 +1,7 @@
 """Pinned venue catalog with a radius gate and default-allow unknowns."""
 
-import logging
 import math
-
-logger = logging.getLogger(__name__)
+from dataclasses import dataclass
 
 __all__ = [
     "VENUES",
@@ -12,6 +10,8 @@ __all__ = [
     "match_venue",
     "normalize_location",
 ]
+
+EARTH_RADIUS_KM = 6371.0
 
 _POLISH_FOLD = str.maketrans(
     {
@@ -28,13 +28,11 @@ _POLISH_FOLD = str.maketrans(
 )
 
 
+@dataclass(frozen=True)
 class Venue:
-    def __init__(
-        self, key: str, tokens: tuple[str, ...], coords: tuple[float, float]
-    ) -> None:
-        self.key = key
-        self.tokens = tokens
-        self.coords = coords
+    key: str
+    tokens: tuple[str, ...]
+    coords: tuple[float, float]
 
 
 def normalize_location(raw: str | None) -> str:
@@ -49,7 +47,6 @@ def _venue(key: str, raw_tokens: tuple[str, ...], coords: tuple[float, float]) -
 
 
 # Hand-pinned coordinates, verified once via Nominatim and frozen.
-# In-radius venues are kept; out-of-radius venues are dropped without warnings.
 VENUES: tuple[Venue, ...] = (
     _venue(
         "auditorium-maximum",
@@ -58,7 +55,7 @@ VENUES: tuple[Venue, ...] = (
     ),
     _venue(
         "collegium-novum",
-        ("collegium novum", "golebia 24", "gołębia 24"),
+        ("collegium novum", "golebia 24"),
         (50.0608642, 19.9332351),
     ),
     _venue(
@@ -83,7 +80,7 @@ VENUES: tuple[Venue, ...] = (
     ),
     _venue(
         "rynek-34",
-        ("rynek glowny 34", "rynek główny 34"),
+        ("rynek glowny 34",),
         (50.0626099, 19.9363683),
     ),
     _venue(
@@ -98,7 +95,7 @@ VENUES: tuple[Venue, ...] = (
     ),
     _venue(
         "fais",
-        ("lojasiewicza 11", "łojasiewicza 11", "blizej nauki", "wydzial fizyki"),
+        ("lojasiewicza 11", "blizej nauki", "wydzial fizyki"),
         (50.0290717, 19.9049066),
     ),
     _venue(
@@ -124,21 +121,19 @@ def match_venue(location: str) -> Venue | None:
     if not normalized:
         return None
     # Longer tokens first so "krupnicza 33a" wins over "krupnicza 33".
-    candidates: list[tuple[int, Venue]] = []
+    best: Venue | None = None
+    best_length = 0
     for venue in VENUES:
         for token in venue.tokens:
-            if token and token in normalized:
-                candidates.append((len(token), venue))
-    if not candidates:
-        return None
-    candidates.sort(key=lambda item: -item[0])
-    return candidates[0][1]
+            if token and token in normalized and len(token) > best_length:
+                best = venue
+                best_length = len(token)
+    return best
 
 
-def distance_km(first: tuple[float, float], second: tuple[float, float]) -> float:
-    lat1, lon1 = first
-    lat2, lon2 = second
-    radius = 6371.0
+def distance_km(center: tuple[float, float], point: tuple[float, float]) -> float:
+    lat1, lon1 = center
+    lat2, lon2 = point
     d_lat = math.radians(lat2 - lat1)
     d_lon = math.radians(lon2 - lon1)
     a = (
@@ -147,4 +142,4 @@ def distance_km(first: tuple[float, float], second: tuple[float, float]) -> floa
         * math.cos(math.radians(lat2))
         * math.sin(d_lon / 2) ** 2
     )
-    return 2 * radius * math.asin(math.sqrt(a))
+    return 2 * EARTH_RADIUS_KM * math.asin(math.sqrt(a))
