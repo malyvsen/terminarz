@@ -399,7 +399,7 @@ def test_dry_run_insert_logs_would_insert(caplog):
     assert any(
         "Would insert on" in message
         and event.title in message
-        and event.start.isoformat() in message
+        and event.start.strftime("%Y-%m-%d %H:%M") in message
         for message in messages
     )
     assert not any(message.startswith("Insert ") for message in messages)
@@ -419,7 +419,7 @@ def test_dry_run_patch_logs_would_patch(caplog):
     assert any(
         "Would patch on" in message
         and changed.title in message
-        and changed.start.isoformat() in message
+        and changed.start.strftime("%Y-%m-%d %H:%M") in message
         for message in messages
     )
 
@@ -438,7 +438,7 @@ def test_dry_run_delete_logs_would_delete(caplog):
     assert any(
         "Would delete on" in message
         and event.title in message
-        and event.start.isoformat() in message
+        and event.start.strftime("%Y-%m-%d %H:%M") in message
         for message in messages
     )
 
@@ -452,7 +452,7 @@ def test_real_run_logs_human_readable_events(caplog):
     assert any(
         "Inserted on" in message
         and event.title in message
-        and event.start.isoformat() in message
+        and event.start.strftime("%Y-%m-%d %H:%M") in message
         for message in messages
     )
 
@@ -464,7 +464,7 @@ def test_real_run_logs_human_readable_events(caplog):
     assert any(
         "Patched on" in message
         and changed.title in message
-        and changed.start.isoformat() in message
+        and changed.start.strftime("%Y-%m-%d %H:%M") in message
         for message in messages
     )
 
@@ -475,6 +475,6 @@ def test_real_run_logs_human_readable_events(caplog):
     assert any(
         "Deleted on" in message
         and event.title in message
-        and event.start.isoformat() in message
+        and event.start.strftime("%Y-%m-%d %H:%M") in message
         for message in messages
     )

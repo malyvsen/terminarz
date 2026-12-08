@@ -60,15 +60,27 @@ def _resource_end(resource: dict) -> datetime | None:
     return None
 
 
+def _format_moment(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%d %H:%M")
+
+
+def _format_moment_string(value: str) -> str:
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError:
+        return value
+    return _format_moment(parsed)
+
+
 def _describe(event: Event) -> str:
-    return f"{event.start.isoformat()}: {event.title}"
+    return f"{_format_moment(event.start)}: {event.title}"
 
 
 def _describe_resource(resource: dict) -> str:
     fallback = owned_stable_id(resource) or "unknown"
     start = _resource_start(resource)
     summary = resource.get("summary")
-    start_part = start if start is not None else fallback
+    start_part = _format_moment_string(start) if start is not None else fallback
     summary_part = summary if isinstance(summary, str) and summary else fallback
     return f"{start_part}: {summary_part}"
 
