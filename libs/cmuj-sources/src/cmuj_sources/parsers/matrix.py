@@ -471,47 +471,66 @@ def _session_tables(page, entry, weeks, wanted, colors, abbrevs) -> list[Event]:
 
 
 def _lecture_tables(page, entry, weeks) -> list[Event]:
+    def _events_for(week: int, abbrev: str, row_index: int) -> list[Event]:
+        found: list[Event] = []
+        for day in weeks.dates_for("five_day", week):
+            if day.weekday() != 0:
+                continue
+            found.append(
+                Event(
+                    provider="cmuj",
+                    title=abbrev,
+                    start=_moment(day, LECTURE_START),
+                    end=_moment(day, LECTURE_END),
+                    subject=abbrev,
+                    kind="lecture",
+                    source=SourceLocator(
+                        url=entry.url,
+                        page=0,
+                        table="rotation-matrix-lecture",
+                        row=row_index,
+                    ),
+                    location="",
+                    description=f"E-learning lecture week {week}",
+                )
+            )
+        return found
+
     events: list[Event] = []
     for rows, texts in _iter_grid(page):
         if not texts or len(rows) < 2:
             continue
         header = [(cell or "").strip().lower() for cell in texts[0]]
-        if not header or "dydakt" not in header[0]:
+        if not header:
             continue
-        week_numbers = [parse_week_header(cell) for cell in header[1:]]
-        for row_index in range(1, min(len(rows), len(texts))):
-            label = (
-                ((texts[row_index][0] or "") if texts[row_index] else "")
-                .strip()
-                .lower()
-            )
-            if label not in ("pn", "pon", "poniedziałek"):
-                continue
-            for col, week in enumerate(week_numbers):
-                if week is None or col + 1 >= len(texts[row_index]):
+        if "dydakt" in header[0]:
+            week_numbers = [parse_week_header(cell) for cell in header[1:]]
+            for row_index in range(1, min(len(rows), len(texts))):
+                label = (
+                    ((texts[row_index][0] or "") if texts[row_index] else "")
+                    .strip()
+                    .lower()
+                )
+                if label not in ("pn", "pon", "poniedziałek"):
                     continue
-                abbrev = " ".join((texts[row_index][col + 1] or "").split())
-                if not abbrev:
-                    continue
-                for day in weeks.dates_for("five_day", week):
-                    if day.weekday() != 0:
+                for col, week in enumerate(week_numbers):
+                    if week is None or col + 1 >= len(texts[row_index]):
                         continue
-                    events.append(
-                        Event(
-                            provider="cmuj",
-                            title=abbrev,
-                            start=_moment(day, LECTURE_START),
-                            end=_moment(day, LECTURE_END),
-                            subject=abbrev,
-                            kind="lecture",
-                            source=SourceLocator(
-                                url=entry.url,
-                                page=0,
-                                table="rotation-matrix-lecture",
-                                row=row_index,
-                            ),
-                            location="",
-                            description=f"E-learning lecture week {week}",
-                        )
-                    )
+                    abbrev = " ".join((texts[row_index][col + 1] or "").split())
+                    if not abbrev:
+                        continue
+                    events.extend(_events_for(week, abbrev, row_index))
+            continue
+        if all(parse_week_header(cell) is not None for cell in header):
+            week_numbers = [parse_week_header(cell) for cell in header]
+            assert all(week is not None for week in week_numbers)
+            for row_index in range(1, min(len(rows), len(texts))):
+                for col, week in enumerate(week_numbers):
+                    assert week is not None
+                    if col >= len(texts[row_index]):
+                        continue
+                    abbrev = " ".join((texts[row_index][col] or "").split())
+                    if not abbrev:
+                        continue
+                    events.extend(_events_for(week, abbrev, row_index))
     return events
