@@ -41,7 +41,6 @@ BAND_RE = re.compile(r"tydzie[ńn]\s+(\d+)\s*[-–]\s*(\d+)", re.IGNORECASE)
 __all__ = [
     "extract_matrix_events",
     "is_skip_text",
-    "parse_session_band",
     "parse_session_bands",
     "parse_week_header",
     "repair_vertical_text",
@@ -76,11 +75,6 @@ def parse_week_header(cell: str) -> int | None:
 
 def parse_session_bands(text: str) -> list[tuple[int, int]]:
     return [(int(start), int(end)) for start, end in BAND_RE.findall(text)]
-
-
-def parse_session_band(text: str) -> tuple[int, int] | None:
-    bands = parse_session_bands(text)
-    return bands[0] if bands else None
 
 
 def weekday_number(name: str) -> int | None:
@@ -151,6 +145,13 @@ def _grid_tables(page):
 
 
 def _iter_grid(page):
+    """Yield (rows, texts) for each grid table, ordered left to right.
+
+    Session bands are assigned positionally, so the geometric order matters
+    more than whatever `find_tables` happens to return.
+    """
+
+    ordered = []
     for table in _grid_tables(page):
         try:
             rows = table.rows
@@ -159,7 +160,10 @@ def _iter_grid(page):
         except Exception:
             continue
         x0 = bbox[0] if bbox else 0.0
-        yield (rows, texts, x0)
+        ordered.append((x0, rows, texts))
+    ordered.sort(key=lambda item: item[0])
+    for _, rows, texts in ordered:
+        yield (rows, texts)
 
 
 def _words_in(page, bbox) -> list[dict]:
@@ -201,7 +205,7 @@ def parse_legend(page, sampler) -> tuple[dict, dict[str, str]]:
         words = page.extract_words() or []
     except Exception:
         words = []
-    for rows, texts, _x0 in _iter_grid(page):
+    for rows, texts in _iter_grid(page):
         if not rows or len(rows) < 2:
             continue
         boxes = _row_cells(rows)
@@ -414,16 +418,13 @@ def _morning_blocks(
 def _session_tables(page, entry, weeks, wanted, colors, abbrevs) -> list[Event]:
     del colors
     events: list[Event] = []
-    bands: list[tuple[int, int]] = []
     try:
         lines = (page.extract_text() or "").splitlines()
     except Exception:
         lines = []
-    for line in lines:
-        bands.extend(parse_session_bands(line))
-    band_index = 0
-    tables = sorted(_iter_grid(page), key=lambda item: item[2])
-    for rows, texts, _x0 in tables:
+    bands = [band for line in lines for band in parse_session_bands(line)]
+    pending = iter(bands)
+    for rows, texts in _iter_grid(page):
         if not texts or len(rows) < 2:
             continue
         header = [(cell or "").strip().lower() for cell in texts[0]]
@@ -432,8 +433,7 @@ def _session_tables(page, entry, weeks, wanted, colors, abbrevs) -> list[Event]:
             continue
         if "gr" not in header[0]:
             continue
-        band = bands[band_index] if band_index < len(bands) else None
-        band_index += 1
+        band = next(pending, None)
         if band is None:
             continue
         for row_index in range(1, min(len(rows), len(texts))):
@@ -480,7 +480,7 @@ def _session_tables(page, entry, weeks, wanted, colors, abbrevs) -> list[Event]:
 
 def _lecture_tables(page, entry, weeks) -> list[Event]:
     events: list[Event] = []
-    for rows, texts, _x0 in _iter_grid(page):
+    for rows, texts in _iter_grid(page):
         if not texts or len(rows) < 2:
             continue
         header = [(cell or "").strip().lower() for cell in texts[0]]

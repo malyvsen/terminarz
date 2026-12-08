@@ -6,7 +6,6 @@ from .interna import parse_interna_pdf, parse_interna_tables, roman_to_int
 from .matrix import (
     extract_matrix_events,
     is_skip_text,
-    parse_session_band,
     parse_session_bands,
     parse_week_header,
     repair_vertical_text,
@@ -25,7 +24,6 @@ __all__ = [
     "parse_neurology_workbook",
     "parse_okulistyka_document",
     "parse_okulistyka_seminaria",
-    "parse_session_band",
     "parse_session_bands",
     "parse_source_file",
     "parse_week_header",

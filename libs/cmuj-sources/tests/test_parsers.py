@@ -17,7 +17,6 @@ from cmuj_sources import (
     parse_neurology_workbook,
     parse_okulistyka_document,
     parse_okulistyka_seminaria,
-    parse_session_band,
     parse_session_bands,
     parse_source_file,
     parse_subgroup,
@@ -73,8 +72,7 @@ def test_matrix_helpers():
     assert parse_week_header("12") == 12
     assert parse_week_header("16-17") is None
     assert parse_week_header("") is None
-    assert parse_session_band("tydzień 1-7") == (1, 7)
-    assert parse_session_band("nothing") is None
+    assert parse_session_bands("tydzień 1-7") == [(1, 7)]
     assert parse_session_bands(
         "tydzień 1-7 tydzień 8-15 tydzień 20-26 tydzień 27-34"
     ) == [
