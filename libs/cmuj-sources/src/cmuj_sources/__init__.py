@@ -7,7 +7,14 @@ from .downloading import (
     fetch,
     quote_url,
 )
-from .groups import covers, dean_number, parse_subgroup
+from .groups import (
+    SUB_LETTERS,
+    covers,
+    dean_number,
+    exercise_letter,
+    neurology_code,
+    parse_subgroup,
+)
 from .parsers import (
     extract_matrix_events,
     is_skip_text,
@@ -41,6 +48,7 @@ __all__ = [
     "CatalogEntry",
     "Kind",
     "MissingLocalFileError",
+    "SUB_LETTERS",
     "System",
     "TeachingSystem",
     "TeachingWeeks",
@@ -50,11 +58,13 @@ __all__ = [
     "WeekEntry",
     "covers",
     "dean_number",
+    "exercise_letter",
     "extract_matrix_events",
     "fetch",
     "get_catalog",
     "get_weeks",
     "is_skip_text",
+    "neurology_code",
     "parse_chirurgia_pdf",
     "parse_chirurgia_tables",
     "parse_interna_pdf",

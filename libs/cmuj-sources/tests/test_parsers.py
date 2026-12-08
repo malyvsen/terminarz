@@ -6,9 +6,11 @@ from cmuj_sources import (
     Kind,
     covers,
     dean_number,
+    exercise_letter,
     extract_matrix_events,
     get_weeks,
     is_skip_text,
+    neurology_code,
     parse_chirurgia_pdf,
     parse_chirurgia_tables,
     parse_interna_pdf,
@@ -365,6 +367,18 @@ def test_group_matching_boundaries():
     assert dean_number("11C") == "11"
     assert parse_subgroup("8.2") == ("8", "2", None)
     assert parse_subgroup("8.2.1") == ("8", "2", "1")
+
+
+def test_canonical_group_projections():
+    assert exercise_letter("2.3") == "C"
+    assert exercise_letter("2.3.1") == "C"
+    assert exercise_letter(None) is None
+    assert neurology_code("2", "2.3") == "2C"
+    assert neurology_code("2", "2.3.1") == "2C"
+    with pytest.raises(ValueError, match="Invalid subgroup"):
+        exercise_letter("oops")
+    with pytest.raises(ValueError, match="Subgroup is required"):
+        neurology_code("2", None)
 
 
 def test_cutoff_filters_ended_events():
