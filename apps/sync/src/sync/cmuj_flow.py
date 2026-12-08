@@ -29,66 +29,6 @@ class CmujCollection:
     covered_dates: set[date]
 
 
-def _academic_bounds(academic_year: str) -> tuple[date, date]:
-    first, second = (int(part) for part in academic_year.split("/"))
-    return (date(first, 10, 1), date(second, 9, 30))
-
-
-def _is_known_past(entry: CatalogEntry, window_start: datetime) -> bool:
-    try:
-        _, academic_end = _academic_bounds(entry.academic_year)
-    except ValueError:
-        return False
-    return academic_end < window_start.date()
-
-
-def _is_known_future(entry: CatalogEntry, window_end: datetime) -> bool:
-    try:
-        academic_start, _ = _academic_bounds(entry.academic_year)
-    except ValueError:
-        return False
-    return academic_start > window_end.date()
-
-
-def _trim_sem_day_starts(events: list[Event]) -> list[Event]:
-    """Start SEM-day rotations when the same-day seminar ends.
-
-    On days with both a seminar and a listed rotation the department runs
-    the seminar first inside the class window, so the rotation's overlapped
-    head is trimmed, never extended.
-    """
-
-    seminars = [
-        event
-        for event in events
-        if event.kind == "seminar" and event.subject == "Okulistyka"
-    ]
-    by_day: dict[date, list[Event]] = {}
-    for seminar in seminars:
-        by_day.setdefault(seminar.start.date(), []).append(seminar)
-    if not by_day:
-        return events
-    trimmed: list[Event] = []
-    for event in events:
-        candidate: Event | None = event
-        if event.kind in ("rotation", "clinical") and event.subject == "Okulistyka":
-            for seminar in by_day.get(event.start.date(), []):
-                if (
-                    seminar.start >= event.start
-                    and seminar.end <= event.end
-                    and seminar.end > event.start
-                ):
-                    candidate = (
-                        replace(event, start=seminar.end)
-                        if seminar.end < event.end
-                        else None
-                    )
-                    break
-        if candidate is not None:
-            trimmed.append(candidate)
-    return trimmed
-
-
 def collect_cmuj(
     year: str,
     subgroup: str,
@@ -126,21 +66,16 @@ def collect_cmuj(
     cache_dir = state_dir / "downloads"
     do_fetch = fetch_fn or (lambda entry: fetch(entry, cache_dir, root))
     do_parse = parse_fn or parse_source_file
+    downloaded: dict[str, str] = {}
+
+    def _download(entry: CatalogEntry) -> str:
+        if entry.key not in downloaded:
+            downloaded[entry.key] = str(do_fetch(entry))
+        return downloaded[entry.key]
+
     harmonogram_entry = next(
         (item for item in selected if item.kind == "okulistyka"), None
     )
-    harmonogram_local: str | None = None
-    if harmonogram_entry is not None and any(
-        item.kind == "okulistyka-seminaria" for item in selected
-    ):
-        try:
-            harmonogram_local = str(do_fetch(harmonogram_entry))
-        except Exception as exc:
-            logger.warning(
-                "Seminaria will fall back to label proximity: %s prefetch failed: %s",
-                harmonogram_entry.key,
-                exc,
-            )
     events: list[Event] = []
     covered_dates: set[date] = set()
     for entry in selected:
@@ -148,17 +83,14 @@ def collect_cmuj(
             logger.info("Skipping future source %s", entry.key)
             continue
         try:
-            if harmonogram_entry is not None and entry.key == harmonogram_entry.key:
-                local = harmonogram_local or str(do_fetch(entry))
-            else:
-                local = str(do_fetch(entry))
+            local = _download(entry)
         except Exception as exc:
             if _is_known_past(entry, window_start):
                 logger.warning("Skipping past source %s: %s", entry.key, exc)
                 continue
             raise RuntimeError(f"CMUJ fetch failed for {entry.key}: {exc}") from exc
         try:
-            if entry.kind == "okulistyka-seminaria" and harmonogram_local is not None:
+            if entry.kind == "okulistyka-seminaria":
                 parsed = do_parse(
                     local,
                     entry,
@@ -166,7 +98,9 @@ def collect_cmuj(
                     dean_group,
                     subgroup,
                     now,
-                    okulistyka_harmonogram_path=harmonogram_local,
+                    harmonogram_path=_seminaria_harmonogram_path(
+                        harmonogram_entry, _download
+                    ),
                 )
             else:
                 parsed = do_parse(local, entry, weeks, dean_group, subgroup, now)
@@ -187,3 +121,73 @@ def collect_cmuj(
     merged = suppress_placeholders(placeholders, details) + details
     logger.info("Collected %d CMUJ events", len(merged))
     return CmujCollection(merged, covered_dates)
+
+
+def _seminaria_harmonogram_path(
+    harmonogram_entry: CatalogEntry | None,
+    download: Callable[[CatalogEntry], str],
+) -> str | None:
+    if harmonogram_entry is None:
+        return None
+    try:
+        return download(harmonogram_entry)
+    except Exception as exc:
+        logger.warning(
+            "Seminaria will fall back to label proximity: %s fetch failed: %s",
+            harmonogram_entry.key,
+            exc,
+        )
+        return None
+
+
+def _academic_bounds(academic_year: str) -> tuple[date, date]:
+    first, second = (int(part) for part in academic_year.split("/"))
+    return (date(first, 10, 1), date(second, 9, 30))
+
+
+def _is_known_past(entry: CatalogEntry, window_start: datetime) -> bool:
+    try:
+        _, academic_end = _academic_bounds(entry.academic_year)
+    except ValueError:
+        return False
+    return academic_end < window_start.date()
+
+
+def _is_known_future(entry: CatalogEntry, window_end: datetime) -> bool:
+    try:
+        academic_start, _ = _academic_bounds(entry.academic_year)
+    except ValueError:
+        return False
+    return academic_start > window_end.date()
+
+
+def _trim_sem_day_starts(events: list[Event]) -> list[Event]:
+    """Start SEM-day rotations when the same-day seminar ends.
+
+    On days with both a seminar and a listed rotation the department runs
+    the seminar first inside the class window, so the rotation's overlapped
+    head is trimmed, never extended.
+    """
+
+    seminars_by_day: dict[date, list[Event]] = {}
+    for seminar in events:
+        if seminar.kind == "seminar" and seminar.subject == "Okulistyka":
+            seminars_by_day.setdefault(seminar.start.date(), []).append(seminar)
+    trimmed: list[Event] = []
+    for event in events:
+        if event.kind not in ("rotation", "clinical") or event.subject != "Okulistyka":
+            trimmed.append(event)
+            continue
+        seminar = next(
+            (
+                candidate
+                for candidate in seminars_by_day.get(event.start.date(), [])
+                if candidate.start >= event.start and candidate.end <= event.end
+            ),
+            None,
+        )
+        if seminar is None:
+            trimmed.append(event)
+        elif seminar.end < event.end:
+            trimmed.append(replace(event, start=seminar.end))
+    return trimmed

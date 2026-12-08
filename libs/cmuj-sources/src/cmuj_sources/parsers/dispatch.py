@@ -19,20 +19,6 @@ logger = logging.getLogger(__name__)
 __all__ = ["parse_source_file", "suppress_placeholders"]
 
 
-def suppress_placeholders(
-    placeholders: list[Event], details: list[Event]
-) -> list[Event]:
-    kept: list[Event] = []
-    for placeholder in placeholders:
-        overlapped = any(
-            detail.start < placeholder.end and placeholder.start < detail.end
-            for detail in details
-        )
-        if not overlapped:
-            kept.append(placeholder)
-    return kept
-
-
 def parse_source_file(
     path: str,
     entry: CatalogEntry,
@@ -41,7 +27,7 @@ def parse_source_file(
     subgroup: str,
     now: datetime,
     tables: list[dict[str, Any]] | None = None,
-    okulistyka_harmonogram_path: str | None = None,
+    harmonogram_path: str | None = None,
 ) -> list[Event]:
     ensure_aware(now)
     if entry.kind == "rotation-matrix":
@@ -68,7 +54,7 @@ def parse_source_file(
         events = parse_okulistyka_document(path, entry, dean_group, subgroup)
     elif entry.kind == "okulistyka-seminaria":
         events = parse_okulistyka_seminaria(
-            path, entry, dean_group, harmonogram_path=okulistyka_harmonogram_path
+            path, entry, dean_group, harmonogram_path=harmonogram_path
         )
     else:
         raise ValueError(f"Kind {entry.kind} never parses into events")
@@ -77,3 +63,17 @@ def parse_source_file(
         "Parsed %d events from %s (%d upcoming)", len(events), entry.key, len(upcoming)
     )
     return upcoming
+
+
+def suppress_placeholders(
+    placeholders: list[Event], details: list[Event]
+) -> list[Event]:
+    kept: list[Event] = []
+    for placeholder in placeholders:
+        overlapped = any(
+            detail.start < placeholder.end and placeholder.start < detail.end
+            for detail in details
+        )
+        if not overlapped:
+            kept.append(placeholder)
+    return kept
