@@ -191,6 +191,67 @@ def test_stale_out_of_window_event_is_pruned():
     assert service.owned_count("CMUJ") == 1
 
 
+def test_duplicate_stable_ids_collapse_to_single_copy():
+    service = FakeCalendarService()
+    wanted = [make_event()]
+    sync(service, wanted)
+    calendar_id = service.calendars["CMUJ"]
+    service.insert_event(calendar_id, to_resource(wanted[0]))
+    assert service.owned_count("CMUJ") == 2
+    result = sync(service, wanted)
+    assert (result.inserted, result.updated, result.deleted) == (0, 0, 1)
+    assert service.owned_count("CMUJ") == 1
+    again = sync(service, wanted)
+    assert (again.inserted, again.updated, again.deleted) == (0, 0, 0)
+    assert service.owned_count("CMUJ") == 1
+
+
+def test_wanted_duplicates_insert_once():
+    service = FakeCalendarService()
+    first = make_event(location="Room 1")
+    second = make_event(location="Room 2")
+    result = sync(service, [first, second])
+    assert (result.inserted, result.updated, result.deleted) == (1, 0, 0)
+    assert service.owned_count("CMUJ") == 1
+
+
+def test_past_duplicates_are_untouched():
+    service = FakeCalendarService()
+    past = make_event()
+    sync(service, [past])
+    calendar_id = service.calendars["CMUJ"]
+    service.insert_event(calendar_id, to_resource(past))
+    assert service.owned_count("CMUJ") == 2
+    late = datetime(2026, 12, 3, 12, 0, tzinfo=WARSAW)
+    result = sync(service, [], now=late)
+    assert result.deleted == 0
+    assert service.owned_count("CMUJ") == 2
+
+
+def test_other_provider_duplicates_are_untouched():
+    service = FakeCalendarService()
+    calendar_id = service.create_calendar("CMUJ", "Europe/Warsaw")
+    other = make_event(provider="uafm")
+    service.insert_event(calendar_id, to_resource(other))
+    service.insert_event(calendar_id, to_resource(other))
+    assert service.owned_count("CMUJ") == 2
+    result = sync(service, [], provider="cmuj", calendar="CMUJ")
+    assert result.deleted == 0
+    assert service.owned_count("CMUJ") == 2
+
+
+def test_duplicate_copies_survive_without_prune():
+    service = FakeCalendarService()
+    wanted = [make_event()]
+    sync(service, wanted)
+    calendar_id = service.calendars["CMUJ"]
+    service.insert_event(calendar_id, to_resource(wanted[0]))
+    assert service.owned_count("CMUJ") == 2
+    result = sync(service, wanted, prune=False)
+    assert result.deleted == 0
+    assert service.owned_count("CMUJ") == 2
+
+
 def test_insert_then_unchanged():
     service = FakeCalendarService()
     wanted = [make_event(), make_event(title="Second", subject="Chirurgia")]
