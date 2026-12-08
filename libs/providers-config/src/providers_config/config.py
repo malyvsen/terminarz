@@ -31,7 +31,7 @@ _WEEKDAYS = {
     "sun": 6,
 }
 
-_MATCH_KEYS = {"subject", "title", "kind", "date", "from", "to", "weekday"}
+_MATCH_KEYS = {"subject", "title", "kind", "date", "from", "to", "weekday", "start"}
 _EVENT_FIELDS = {
     "date",
     "start",
@@ -220,6 +220,8 @@ def _parse_match(raw: object, where: str) -> EventMatcher:
                 f"{where}: weekday {raw['weekday']!r} must be one of mon..sun"
             )
         kwargs["weekday"] = _WEEKDAYS[name]
+    if raw.get("start") is not None:
+        kwargs["start"] = _parse_clock(raw["start"], where)
     try:
         return EventMatcher(**kwargs)
     except ValueError as exc:

@@ -1,4 +1,5 @@
 from datetime import date, datetime, time
+from zoneinfo import ZoneInfo
 
 import pytest
 from schedule_types import (
@@ -113,6 +114,67 @@ def test_no_match_is_noop():
     rule = DropRule(match=EventMatcher(subject="nope"))
     result = apply_overrides(events, [rule], "uafm")
     assert result == events
+
+
+def test_match_start_time_selects_clock():
+    event = _event(day="2026-12-09", start="14:40", end="16:00")
+    assert (
+        apply_overrides(
+            [event],
+            [DropRule(match=EventMatcher(subject="emisja", start=time(14, 40)))],
+            "uafm",
+        )
+        == []
+    )
+    other = _event(day="2026-12-09", start="15:00", end="16:30")
+    assert apply_overrides(
+        [other],
+        [DropRule(match=EventMatcher(subject="emisja", start=time(14, 40)))],
+        "uafm",
+    ) == [other]
+
+
+def test_match_start_uses_warsaw_wall_clock():
+    utc = ZoneInfo("UTC")
+    winter = Event(
+        provider="uafm",
+        title="Emisja głosu",
+        start=datetime(2026, 12, 9, 13, 40, tzinfo=utc),
+        end=datetime(2026, 12, 9, 15, 0, tzinfo=utc),
+        subject="Emisja głosu",
+        kind="exercise",
+        source=SourceLocator(url="https://example.test/x"),
+    )
+    assert (
+        apply_overrides(
+            [winter],
+            [DropRule(match=EventMatcher(subject="emisja", start=time(14, 40)))],
+            "uafm",
+        )
+        == []
+    )
+    midnight = Event(
+        provider="uafm",
+        title="Emisja głosu",
+        start=datetime(2026, 12, 8, 23, 40, tzinfo=utc),
+        end=datetime(2026, 12, 9, 0, 30, tzinfo=utc),
+        subject="Emisja głosu",
+        kind="exercise",
+        source=SourceLocator(url="https://example.test/x"),
+    )
+    assert (
+        apply_overrides(
+            [midnight],
+            [DropRule(match=EventMatcher(subject="emisja", start=time(0, 40)))],
+            "uafm",
+        )
+        == []
+    )
+    assert apply_overrides(
+        [midnight],
+        [DropRule(match=EventMatcher(subject="emisja", start=time(23, 40)))],
+        "uafm",
+    ) == [midnight]
 
 
 def test_empty_match_fails_fast():

@@ -165,6 +165,37 @@ def test_drop_rule_round_trip(tmp_path):
     assert rule.match.weekday == 1
 
 
+def test_match_start_round_trip(tmp_path):
+    _write_providers(
+        tmp_path,
+        _uafm_header() + "  overrides:\n"
+        "    - match:\n"
+        "        subject: emisja\n"
+        '        start: "14:40"\n'
+        "      drop: true\n",
+    )
+    config = load_providers(tmp_path)
+    assert config.uafm is not None
+    (rule,) = config.uafm.overrides
+    assert isinstance(rule, DropRule)
+    assert rule.match.subject == "emisja"
+    assert rule.match.start == time(14, 40)
+
+
+@pytest.mark.parametrize("clock", ['"25:00"', '"nope"', "12", "750"])
+def test_bad_start_clock_fails_fast(tmp_path, clock):
+    _write_providers(
+        tmp_path,
+        _uafm_header() + "  overrides:\n"
+        "    - match:\n"
+        "        subject: emisja\n"
+        f"        start: {clock}\n"
+        "      drop: true\n",
+    )
+    with pytest.raises(ValueError, match=r"uafm.*overrides\[0\].*clock"):
+        load_providers(tmp_path)
+
+
 def test_bare_match_fails_fast(tmp_path):
     _write_providers(
         tmp_path,
