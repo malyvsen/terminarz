@@ -156,9 +156,9 @@ def parse_okulistyka_seminaria(
             events.append(
                 Event(
                     provider="cmuj",
-                    title=f"{subject} seminar: {topic}"
+                    title=f"{subject} seminarium: {topic}"
                     if topic
-                    else f"{subject} seminar",
+                    else f"{subject} seminarium",
                     start=start,
                     end=end,
                     subject=subject,
@@ -169,7 +169,7 @@ def parse_okulistyka_seminaria(
                         row=row_index,
                     ),
                     location="",
-                    description=f"Dean group {attributed}",
+                    description=f"Grupa {attributed}",
                 )
             )
     logger.info("Extracted %d okulistyka seminaria", len(events))
@@ -204,15 +204,15 @@ def _harmonogram_cell_event(
         supervisor = " ".join(" ".join(lines[1:]).split())
         return Event(
             provider="cmuj",
-            title=f"{subject} rotation {sub_letter}: {station}",
+            title=f"{subject} rotacja {sub_letter}: {station}",
             start=start,
             end=end,
             subject=subject,
             kind="rotation",
             source=source,
             location="",
-            description=f"Station {station}"
-            + (f", supervisor {supervisor}" if supervisor else ""),
+            description=f"Stacja {station}"
+            + (f", opiekun {supervisor}" if supervisor else ""),
         )
     if scope_match is not None:
         sub_letter = SUB_LETTERS.get(scope_match.group(1), scope_match.group(1))
@@ -220,14 +220,14 @@ def _harmonogram_cell_event(
             return None
         return Event(
             provider="cmuj",
-            title=f"{subject} seminar: {' '.join(lines)}",
+            title=f"{subject} seminarium: {' '.join(lines)}",
             start=start,
             end=end,
             subject=subject,
             kind="seminar",
             source=source,
             location="",
-            description=f"Dean group {dean}",
+            description=f"Grupa {dean}",
         )
     return Event(
         provider="cmuj",
@@ -238,7 +238,7 @@ def _harmonogram_cell_event(
         kind="clinical",
         source=source,
         location="",
-        description=f"Dean group {dean}" + (f", station {station}" if station else ""),
+        description=f"Grupa {dean}" + (f", stacja {station}" if station else ""),
     )
 
 

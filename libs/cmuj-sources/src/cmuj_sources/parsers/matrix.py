@@ -409,7 +409,7 @@ def _morning_blocks(
                                 row=row_index,
                             ),
                             location="",
-                            description=f"Rotation matrix week {best_week}",
+                            description=f"Tydzień macierzy rotacji {best_week}",
                         )
                     )
     return events
@@ -471,7 +471,8 @@ def _session_tables(page, entry, weeks, wanted, colors, abbrevs) -> list[Event]:
                                 ),
                                 location="",
                                 description=(
-                                    f"Afternoon session weeks {band[0]}-{band[1]}"
+                                    f"Zajęcia popołudniowe, "
+                                    f"tygodnie {band[0]}–{band[1]}"
                                 ),
                             )
                         )
@@ -534,7 +535,7 @@ def _lecture_tables(page, entry, weeks) -> list[Event]:
                             row=row_index,
                         ),
                         location="",
-                        description=f"E-learning lecture week {week}",
+                        description=f"Wykład e-learningowy, tydzień {week}",
                     )
                 )
     return events

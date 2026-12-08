@@ -159,7 +159,7 @@ def parse_neurology_workbook(
                     row=None,
                 ),
                 location=loc_raw.strip(),
-                description=f"Instructor: {instructor}",
+                description=f"Prowadzący: {instructor}",
             )
         )
     return events

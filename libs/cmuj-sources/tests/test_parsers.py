@@ -229,15 +229,15 @@ def test_matrix_multiband_sessions(tmp_path):
     events = extract_matrix_events(str(path), entry, WEEKS, "8")
     sessions = [e for e in events if e.kind == "session"]
     by_description = {e.description for e in sessions}
-    assert "Afternoon session weeks 1-7" in by_description
-    assert "Afternoon session weeks 8-15" in by_description
+    assert "Zajęcia popołudniowe, tygodnie 1–7" in by_description
+    assert "Zajęcia popołudniowe, tygodnie 8–15" in by_description
     left_band = [e for e in sessions if e.subject == "Ebm Subject"]
     right_band = [e for e in sessions if e.subject == "Pm Subject"]
     assert left_band and all(
-        e.description == "Afternoon session weeks 1-7" for e in left_band
+        e.description == "Zajęcia popołudniowe, tygodnie 1–7" for e in left_band
     )
     assert right_band and all(
-        e.description == "Afternoon session weeks 8-15" for e in right_band
+        e.description == "Zajęcia popołudniowe, tygodnie 8–15" for e in right_band
     )
 
 
@@ -405,7 +405,7 @@ def test_chirurgia_exact_dean_match():
     ]
     events = parse_chirurgia_tables(rows, entry, "8")
     assert len(events) == 1
-    assert events[0].title == "Appendectomy block"
+    assert events[0].title == "Appendectomy (blok)"
 
 
 def _oku_doc(path):

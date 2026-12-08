@@ -163,14 +163,14 @@ def parse_interna_tables(
             events.append(
                 Event(
                     provider="cmuj",
-                    title=f"{subject} seminar: {topic}",
+                    title=f"{subject} seminarium: {topic}",
                     start=start,
                     end=end,
                     subject=subject,
                     kind="seminar",
                     source=SourceLocator(url=entry.url, table="interna"),
                     location="",
-                    description=f"Dean group {dean}",
+                    description=f"Grupa {dean}",
                 )
             )
             continue
@@ -197,7 +197,7 @@ def parse_interna_tables(
                     kind="exercise",
                     source=SourceLocator(url=entry.url, table="interna"),
                     location="",
-                    description=f"Unit {resolved} for subgroup {subgroup}",
+                    description=f"Jednostka {resolved}, podgrupa {subgroup}",
                 )
             )
     return events

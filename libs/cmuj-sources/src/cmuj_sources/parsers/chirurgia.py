@@ -129,14 +129,14 @@ def parse_chirurgia_tables(
         events.append(
             Event(
                 provider="cmuj",
-                title=f"{subject} block",
+                title=f"{subject} (blok)",
                 start=start,
                 end=end,
                 subject=subject_default,
                 kind="block",
                 source=SourceLocator(url=entry.url, table="chirurgia", row=index),
                 location="",
-                description=f"Dean groups: {', '.join(groups)}",
+                description=f"Grupy: {', '.join(groups)}",
             )
         )
     return events
