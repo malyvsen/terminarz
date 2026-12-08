@@ -47,7 +47,6 @@ __all__ = [
     "CmujConfig",
     "ProvidersConfig",
     "UafmConfig",
-    "UjOpenConfig",
     "load_providers",
 ]
 
@@ -70,24 +69,10 @@ class CmujConfig:
     overrides: tuple[OverrideRule, ...] = ()
 
 
-DEFAULT_UJ_OPEN_CALENDAR = "Otwarte wykłady UJ"
-DEFAULT_UJ_OPEN_CENTER = (50.06143, 19.93658)
-DEFAULT_UJ_OPEN_RADIUS_KM = 2.0
-
-
-@dataclass(frozen=True)
-class UjOpenConfig:
-    calendar: str = DEFAULT_UJ_OPEN_CALENDAR
-    center: tuple[float, float] = DEFAULT_UJ_OPEN_CENTER
-    radius_km: float = DEFAULT_UJ_OPEN_RADIUS_KM
-    overrides: tuple[OverrideRule, ...] = ()
-
-
 @dataclass(frozen=True)
 class ProvidersConfig:
     uafm: UafmConfig | None = None
     cmuj: CmujConfig | None = None
-    uj_open: UjOpenConfig | None = None
 
     def ids(self) -> list[str]:
         found = []
@@ -95,8 +80,6 @@ class ProvidersConfig:
             found.append("uafm")
         if self.cmuj is not None:
             found.append("cmuj")
-        if self.uj_open is not None:
-            found.append("uj_open")
         return found
 
     def overrides_for(self, provider: str) -> tuple[OverrideRule, ...]:
@@ -117,33 +100,6 @@ def _required_text(section: dict, key: str, path: Path, *, spaceless=False) -> s
 def _optional_text(section: dict, key: str) -> str | None:
     text = str(section.get(key) or "").strip()
     return text or None
-
-
-def _uj_open_center(section: dict) -> tuple[float, float]:
-    if section.get("center") is None:
-        return DEFAULT_UJ_OPEN_CENTER
-    raw = section["center"]
-    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
-        raise ValueError("Invalid uj_open section: center must be [lat, lon]")
-    try:
-        center = (float(raw[0]), float(raw[1]))
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Invalid uj_open section: center must be [lat, lon]") from exc
-    if not (-90 <= center[0] <= 90 and -180 <= center[1] <= 180):
-        raise ValueError("Invalid uj_open section: center out of range")
-    return center
-
-
-def _uj_open_radius(section: dict) -> float:
-    if section.get("radius_km") is None:
-        return DEFAULT_UJ_OPEN_RADIUS_KM
-    try:
-        radius = float(section["radius_km"])
-    except (TypeError, ValueError) as exc:
-        raise ValueError("Invalid uj_open section: radius_km must be a number") from exc
-    if not radius > 0:
-        raise ValueError("Invalid uj_open section: radius_km must be positive")
-    return radius
 
 
 def _parse_clock(raw: object, where: str) -> Time:
@@ -323,7 +279,6 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
         raise ValueError(f"Invalid providers file {path}: top level must be a mapping")
     uafm = None
     cmuj = None
-    uj_open = None
     if "uafm" in raw and raw["uafm"] is not None:
         section = raw["uafm"]
         if not isinstance(section, dict):
@@ -349,15 +304,4 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             calendar=str(section.get("calendar") or "CMUJ"),
             overrides=_parse_overrides(section.get("overrides"), "cmuj", path),
         )
-    if "uj_open" in raw and raw["uj_open"] is not None:
-        section = raw["uj_open"]
-        if not isinstance(section, dict):
-            raise ValueError("Invalid uj_open section: must be a mapping")
-        uj_open = UjOpenConfig(
-            calendar=str(section.get("calendar") or DEFAULT_UJ_OPEN_CALENDAR).strip()
-            or DEFAULT_UJ_OPEN_CALENDAR,
-            center=_uj_open_center(section),
-            radius_km=_uj_open_radius(section),
-            overrides=_parse_overrides(section.get("overrides"), "uj_open", path),
-        )
-    return ProvidersConfig(uafm=uafm, cmuj=cmuj, uj_open=uj_open)
+    return ProvidersConfig(uafm=uafm, cmuj=cmuj)

@@ -21,7 +21,6 @@ from schedule_types import (
 
 from .cmuj_flow import collect_cmuj
 from .uafm_flow import collect_uafm
-from .uj_open_flow import collect_uj_open
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +115,6 @@ def run_providers(
     ]
     | None = None,
     cmuj_catalog: Catalog | None = None,
-    uj_open_fetcher: Callable[[date], str] | None = None,
 ) -> dict[str, SyncResult]:
     selected = list(options.providers) if options.providers else config.ids()
     known = config.ids()
@@ -162,17 +160,6 @@ def run_providers(
                 window_start,
                 window_end,
                 _prune_to_dates(frozenset(collection.covered_dates)),
-            )
-        elif provider == "uj_open":
-            assert config.uj_open is not None
-            events = collect_uj_open(
-                config.uj_open,
-                window_start,
-                window_end,
-                fetch_fn=uj_open_fetcher,
-            )
-            collected[provider] = _Collected(
-                config.uj_open.calendar, events, window_start, window_end
             )
         else:
             raise ValueError(f"Unknown provider {provider!r}")

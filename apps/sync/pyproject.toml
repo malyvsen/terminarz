@@ -8,7 +8,6 @@ dependencies = [
     "providers-config",
     "schedule-types",
     "uafm-timetable",
-    "uj-calendar",
 ]
 
 [build-system]
@@ -24,4 +23,3 @@ gcal-sink = { workspace = true }
 providers-config = { workspace = true }
 schedule-types = { workspace = true }
 uafm-timetable = { workspace = true }
-uj-calendar = { workspace = true }
