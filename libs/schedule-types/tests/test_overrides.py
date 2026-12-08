@@ -2,19 +2,17 @@ from datetime import date, datetime, time
 
 import pytest
 from schedule_types import (
-    Event,
-    SourceLocator,
-    stable_id,
-)
-from schedule_types.overrides import (
+    WARSAW,
     AddRule,
     AdjustRule,
     AdjustSet,
     DropRule,
+    Event,
     EventMatcher,
+    SourceLocator,
     apply_overrides,
+    stable_id,
 )
-from schedule_types.time import WARSAW
 
 
 def _event(
@@ -46,7 +44,7 @@ def _event(
 
 def test_add_one_off_event():
     rule = AddRule(
-        rule_date=date(2026, 12, 15),
+        date=date(2026, 12, 15),
         start=time(12, 30),
         end=time(14, 0),
         subject="Emisja głosu",
@@ -125,7 +123,7 @@ def test_empty_match_fails_fast():
 def test_end_before_start_fails_fast():
     with pytest.raises(ValueError, match="strictly after"):
         AddRule(
-            rule_date=date(2026, 12, 15),
+            date=date(2026, 12, 15),
             start=time(14, 0),
             end=time(12, 30),
             subject="Emisja głosu",

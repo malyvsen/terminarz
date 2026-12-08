@@ -58,14 +58,32 @@ def _prune_to_dates(dates: frozenset[date]) -> Callable[[dict], bool]:
     return _covered
 
 
-def _overrides_for(config: ProvidersConfig, provider: str) -> tuple[OverrideRule, ...]:
-    if provider == "uafm" and config.uafm is not None:
-        return config.uafm.overrides
-    if provider == "cmuj" and config.cmuj is not None:
-        return config.cmuj.overrides
-    if provider == "uj_open" and config.uj_open is not None:
-        return config.uj_open.overrides
-    return ()
+def _with_overrides(
+    provider: str, wanted: _Collected, rules: tuple[OverrideRule, ...]
+) -> _Collected:
+    if not rules:
+        return wanted
+    before = len(wanted.events)
+    events = apply_overrides(wanted.events, rules, provider)
+    prune_filter = wanted.prune_filter
+    if provider == "cmuj":
+        prune_filter = _prune_to_dates(
+            frozenset(to_warsaw(event.start).date() for event in events)
+        )
+    logger.info(
+        "%s: applied %d overrides (%d -> %d events)",
+        provider,
+        len(rules),
+        before,
+        len(events),
+    )
+    return _Collected(
+        wanted.calendar,
+        events,
+        wanted.window_start,
+        wanted.window_end,
+        prune_filter,
+    )
 
 
 class _OverrideService:
@@ -165,29 +183,9 @@ def run_providers(
 
         make_service = load_service
     for provider, wanted in collected.items():
-        rules = _overrides_for(config, provider)
-        if rules:
-            before = len(wanted.events)
-            events = apply_overrides(wanted.events, rules, provider)
-            prune_filter = wanted.prune_filter
-            if provider == "cmuj":
-                prune_filter = _prune_to_dates(
-                    frozenset(to_warsaw(event.start).date() for event in events)
-                )
-            collected[provider] = _Collected(
-                wanted.calendar,
-                events,
-                wanted.window_start,
-                wanted.window_end,
-                prune_filter,
-            )
-            logger.info(
-                "%s: applied %d overrides (%d -> %d events)",
-                provider,
-                len(rules),
-                before,
-                len(events),
-            )
+        collected[provider] = _with_overrides(
+            provider, wanted, config.overrides_for(provider)
+        )
     results: dict[str, SyncResult] = {}
     for provider in selected:
         wanted = collected[provider]

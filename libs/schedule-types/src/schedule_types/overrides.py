@@ -88,7 +88,7 @@ def matches(event: Event, matcher: EventMatcher) -> bool:
 
 @dataclass(frozen=True)
 class AddRule:
-    rule_date: Date
+    date: Date
     start: Time
     end: Time
     subject: str
@@ -108,7 +108,7 @@ class AddRule:
 
 @dataclass(frozen=True)
 class AdjustSet:
-    rule_date: Date | None = None
+    date: Date | None = None
     start: Time | None = None
     end: Time | None = None
     subject: str | None = None
@@ -129,7 +129,7 @@ class AdjustSet:
         return all(
             value is None
             for value in (
-                self.rule_date,
+                self.date,
                 self.start,
                 self.end,
                 self.subject,
@@ -159,16 +159,20 @@ class DropRule:
 OverrideRule = AddRule | AdjustRule | DropRule
 
 
+def _naive_clock(value: Time) -> Time:
+    return value.replace(tzinfo=None) if value.tzinfo is not None else value
+
+
 def _adjusted(event: Event, update: AdjustSet) -> Event:
     warsaw_start = to_warsaw(event.start)
     warsaw_end = to_warsaw(event.end)
-    target_day = update.rule_date or warsaw_start.date()
-    start_clock = update.start or warsaw_start.timetz().replace(tzinfo=None)
-    if isinstance(start_clock, Time) and start_clock.tzinfo is not None:
-        start_clock = start_clock.replace(tzinfo=None)
-    end_clock = update.end or warsaw_end.timetz().replace(tzinfo=None)
-    if isinstance(end_clock, Time) and end_clock.tzinfo is not None:
-        end_clock = end_clock.replace(tzinfo=None)
+    target_day = update.date if update.date is not None else warsaw_start.date()
+    start_clock = (
+        _naive_clock(update.start) if update.start is not None else warsaw_start.time()
+    )
+    end_clock = (
+        _naive_clock(update.end) if update.end is not None else warsaw_end.time()
+    )
     new_start = datetime.combine(target_day, start_clock, tzinfo=WARSAW)
     new_end = datetime.combine(target_day, end_clock, tzinfo=WARSAW)
     if new_end <= new_start:
@@ -190,14 +194,18 @@ def _adjusted(event: Event, update: AdjustSet) -> Event:
 def apply_overrides(
     events: Sequence[Event], rules: Sequence[OverrideRule], provider: str
 ) -> list[Event]:
+    """Apply per-provider rules in order; later rules see earlier results."""
+
     result = list(events)
     for rule in rules:
         if isinstance(rule, AddRule):
             added = Event(
                 provider=provider,
                 title=rule.title,
-                start=datetime.combine(rule.rule_date, rule.start, tzinfo=WARSAW),
-                end=datetime.combine(rule.rule_date, rule.end, tzinfo=WARSAW),
+                start=datetime.combine(
+                    rule.date, _naive_clock(rule.start), tzinfo=WARSAW
+                ),
+                end=datetime.combine(rule.date, _naive_clock(rule.end), tzinfo=WARSAW),
                 subject=rule.subject,
                 kind=rule.kind,
                 source=SourceLocator(url=OVERRIDE_SOURCE_URL),
@@ -209,12 +217,12 @@ def apply_overrides(
                 "%s: override add %s on %s %s-%s",
                 provider,
                 added.subject,
-                added.start.date().isoformat(),
-                rule.start.strftime("%H:%M"),
-                rule.end.strftime("%H:%M"),
+                to_warsaw(added.start).date().isoformat(),
+                _naive_clock(rule.start).strftime("%H:%M"),
+                _naive_clock(rule.end).strftime("%H:%M"),
             )
         elif isinstance(rule, AdjustRule):
-            for index, event in enumerate(list(result)):
+            for index, event in enumerate(result):
                 if event.provider != provider or not matches(event, rule.match):
                     continue
                 updated = _adjusted(event, rule.set)

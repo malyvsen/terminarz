@@ -20,7 +20,7 @@ from schedule_types import (
 DEFAULT_STATE_DIR = Path(".state")
 PROVIDERS_FILENAME = "providers.yml"
 
-WEEKDAYS = {
+_WEEKDAYS = {
     "mon": 0,
     "tue": 1,
     "wed": 2,
@@ -31,17 +31,7 @@ WEEKDAYS = {
 }
 
 _MATCH_KEYS = {"subject", "title", "kind", "date", "from", "to", "weekday"}
-_ADD_KEYS = {
-    "date",
-    "start",
-    "end",
-    "subject",
-    "title",
-    "kind",
-    "location",
-    "description",
-}
-_SET_KEYS = {
+_EVENT_FIELDS = {
     "date",
     "start",
     "end",
@@ -109,6 +99,11 @@ class ProvidersConfig:
             found.append("uj_open")
         return found
 
+    def overrides_for(self, provider: str) -> tuple[OverrideRule, ...]:
+        section = getattr(self, provider, None)
+        overrides = getattr(section, "overrides", ())
+        return tuple(overrides)
+
 
 def _required_text(section: dict, key: str, path: Path, *, spaceless=False) -> str:
     text = str(section.get(key) or "").strip()
@@ -153,7 +148,7 @@ def _uj_open_radius(section: dict) -> float:
 
 def _parse_clock(raw: object, where: str) -> Time:
     if isinstance(raw, Time):
-        return raw
+        return raw.replace(tzinfo=None)
     if not isinstance(raw, str):
         raise ValueError(f'{where}: clock {raw!r} must be quoted "HH:MM"')
     text = raw.strip()
@@ -204,11 +199,11 @@ def _parse_match(raw: object, where: str) -> EventMatcher:
         kwargs["to_date"] = _parse_day(raw["to"], where)
     if raw.get("weekday") is not None:
         name = str(raw["weekday"]).strip().casefold()
-        if name not in WEEKDAYS:
+        if name not in _WEEKDAYS:
             raise ValueError(
                 f"{where}: weekday {raw['weekday']!r} must be one of mon..sun"
             )
-        kwargs["weekday"] = WEEKDAYS[name]
+        kwargs["weekday"] = _WEEKDAYS[name]
     try:
         return EventMatcher(**kwargs)
     except ValueError as exc:
@@ -218,13 +213,13 @@ def _parse_match(raw: object, where: str) -> EventMatcher:
 def _parse_add(raw: object, where: str) -> AddRule:
     if not isinstance(raw, dict):
         raise ValueError(f"{where}: add must be a mapping")
-    unknown = set(raw) - _ADD_KEYS
+    unknown = set(raw) - _EVENT_FIELDS
     if unknown:
         raise ValueError(f"{where}: unknown add key {sorted(unknown)[0]!r}")
     for key in ("date", "start", "end", "subject"):
         if raw.get(key) is None:
             raise ValueError(f"{where}: add.{key} is required")
-    rule_date = _parse_day(raw["date"], where)
+    rule_day = _parse_day(raw["date"], where)
     start = _parse_clock(raw["start"], where)
     end = _parse_clock(raw["end"], where)
     subject = _non_empty_text(raw["subject"], "subject", where)
@@ -243,7 +238,7 @@ def _parse_add(raw: object, where: str) -> AddRule:
     description = "" if raw.get("description") is None else str(raw["description"])
     try:
         return AddRule(
-            rule_date=rule_date,
+            date=rule_day,
             start=start,
             end=end,
             subject=subject,
@@ -259,12 +254,12 @@ def _parse_add(raw: object, where: str) -> AddRule:
 def _parse_set(raw: object, where: str) -> AdjustSet:
     if not isinstance(raw, dict):
         raise ValueError(f"{where}: set must be a mapping")
-    unknown = set(raw) - _SET_KEYS
+    unknown = set(raw) - _EVENT_FIELDS
     if unknown:
         raise ValueError(f"{where}: unknown set key {sorted(unknown)[0]!r}")
     kwargs: dict = {}
     if raw.get("date") is not None:
-        kwargs["rule_date"] = _parse_day(raw["date"], where)
+        kwargs["date"] = _parse_day(raw["date"], where)
     if raw.get("start") is not None:
         kwargs["start"] = _parse_clock(raw["start"], where)
     if raw.get("end") is not None:

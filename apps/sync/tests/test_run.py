@@ -1,9 +1,11 @@
 import logging
-from datetime import datetime
+from dataclasses import replace
+from datetime import date, datetime, time
 from zoneinfo import ZoneInfo
 
 import pytest
 from cmuj_sources import Catalog, CatalogEntry, Kind, get_catalog
+from gcal_sink.mapping import to_resource
 from providers_config import (
     CmujConfig,
     ProvidersConfig,
@@ -11,7 +13,15 @@ from providers_config import (
     UjOpenConfig,
     load_providers,
 )
-from schedule_types import Event, SourceLocator
+from schedule_types import (
+    AddRule,
+    AdjustRule,
+    AdjustSet,
+    DropRule,
+    Event,
+    EventMatcher,
+    SourceLocator,
+)
 from sync import RunOptions, run_providers
 
 NOW = datetime(2026, 11, 20, 12, 0, tzinfo=ZoneInfo("Europe/Warsaw"))
@@ -31,8 +41,6 @@ def _event(
     provider="cmuj",
     subject="Neurologia",
 ):
-    from schedule_types import Event, SourceLocator
-
     def moment(clock):
         hour, minute = (int(part) for part in clock.split(":"))
         year, month, day_no = (int(part) for part in day.split("-"))
@@ -422,8 +430,6 @@ def test_sem_day_rotation_starts_after_seminar(tmp_path):
 
 
 def _uafm_run(tmp_path, service, overrides, fetched):
-    from dataclasses import replace
-
     config = ProvidersConfig(uafm=replace(_uafm_config(), overrides=tuple(overrides)))
     options = RunOptions(providers=("uafm",), state_dir=tmp_path, now=NOW)
     return run_providers(
@@ -435,10 +441,6 @@ def _uafm_run(tmp_path, service, overrides, fetched):
 
 
 def test_uafm_retime_converges(tmp_path, caplog):
-    from datetime import time
-
-    from schedule_types import AdjustRule, AdjustSet, EventMatcher
-
     service = FakeService()
     original = _event(
         title="Emisja głosu",
@@ -466,13 +468,9 @@ def test_uafm_retime_converges(tmp_path, caplog):
 
 
 def test_uafm_add_inserts(tmp_path):
-    from datetime import date, time
-
-    from schedule_types import AddRule
-
     service = FakeService()
     extra = AddRule(
-        rule_date=date(2026, 12, 15),
+        date=date(2026, 12, 15),
         start=time(12, 30),
         end=time(14, 0),
         subject="Emisja głosu",
@@ -487,8 +485,6 @@ def test_uafm_add_inserts(tmp_path):
 
 
 def test_uafm_drop_deletes(tmp_path):
-    from schedule_types import DropRule, EventMatcher
-
     service = FakeService()
     original = _event(
         title="Emisja głosu",
@@ -509,16 +505,10 @@ def test_uafm_drop_deletes(tmp_path):
 
 
 def test_cmuj_date_move_is_not_pruned(tmp_path):
-    from dataclasses import replace
-    from datetime import date
-
-    from gcal_sink.mapping import to_resource
-    from schedule_types import AdjustRule, AdjustSet, EventMatcher
-
     catalog = Catalog(entries=(_catalog_entry("rel"),))
     move = AdjustRule(
         match=EventMatcher(subject="neurologia"),
-        set=AdjustSet(rule_date=date(2026, 12, 9)),
+        set=AdjustSet(date=date(2026, 12, 9)),
     )
     config = ProvidersConfig(
         cmuj=replace(CmujConfig(year="IV", subgroup="8.2"), overrides=(move,))

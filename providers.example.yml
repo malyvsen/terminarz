@@ -28,7 +28,5 @@ cmuj:
 
 uj_open:
   calendar: Otwarte wykłady UJ
-  center:
-    - 50.06143
-    - 19.93658
+  center: [50.06143, 19.93658]
   radius_km: 2.0
