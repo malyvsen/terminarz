@@ -334,24 +334,3 @@ def test_end_before_start_fails_fast(tmp_path):
     )
     with pytest.raises(ValueError, match=r"uafm.*overrides\[0\].*strictly after"):
         load_providers(tmp_path)
-
-
-def test_group_plan_id_absent(tmp_path):
-    _write_providers(tmp_path, _uafm_header())
-    config = load_providers(tmp_path)
-    assert config.uafm is not None
-    assert config.uafm.group_plan_id is None
-
-
-def test_group_plan_id_present(tmp_path):
-    _write_providers(tmp_path, _uafm_header() + "  group_plan_id: 540260\n")
-    config = load_providers(tmp_path)
-    assert config.uafm is not None
-    assert config.uafm.group_plan_id == 540260
-
-
-@pytest.mark.parametrize("bad_value", ["0", "-1", '"540260"', "true", "54.5"])
-def test_group_plan_id_invalid_fails_fast(tmp_path, bad_value):
-    _write_providers(tmp_path, _uafm_header() + f"  group_plan_id: {bad_value}\n")
-    with pytest.raises(ValueError, match=r"uafm.*group_plan_id"):
-        load_providers(tmp_path)

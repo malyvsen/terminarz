@@ -139,13 +139,19 @@ def run_providers(
         _log_provider_section(provider)
         if provider == "uafm":
             assert config.uafm is not None
-            events = collect_uafm(
-                window_start.date(),
-                (window_end - timedelta(days=1)).date(),
-                options.state_dir,
-                config.uafm,
-                personal_fetcher=uafm_fetcher,
-            )
+            if uafm_fetcher is not None:
+                events = uafm_fetcher(
+                    window_start.date(),
+                    (window_end - timedelta(days=1)).date(),
+                    options.state_dir,
+                )
+            else:
+                events = collect_uafm(
+                    window_start.date(),
+                    (window_end - timedelta(days=1)).date(),
+                    options.state_dir,
+                    config.uafm,
+                )
             collected[provider] = _Collected(
                 config.uafm.calendar, events, window_start, window_end
             )

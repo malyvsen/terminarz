@@ -56,10 +56,8 @@ def parse_grid_rows(raw_rows: list[RawGridRow]) -> list[GroupGridRow]:
     return [_parse_row(raw, index) for index, raw in enumerate(raw_rows)]
 
 
-def events_from_grid(
-    rows: list[GroupGridRow], group_id: int, provider: str = "uafm"
-) -> list[Event]:
-    events = [_event_from_row(row, group_id, provider) for row in rows]
+def events_from_grid(rows: list[GroupGridRow], provider: str = "uafm") -> list[Event]:
+    events = [_event_from_row(row, provider) for row in rows]
     logger.info("Mapped %d group-grid rows to events", len(events))
     return events
 
@@ -90,8 +88,8 @@ def _parse_row(raw: RawGridRow, index: int) -> GroupGridRow:
     )
 
 
-def _event_from_row(row: GroupGridRow, group_id: int, provider: str) -> Event:
-    label = f"group {group_id} row {row.day} {row.start}-{row.end} {row.title!r}"
+def _event_from_row(row: GroupGridRow, provider: str) -> Event:
+    label = f"row {row.day} {row.start}-{row.end} {row.title!r}"
     title = normalize_text(row.title)
     if not title:
         raise ValueError(f"Empty subject in {label}")
@@ -122,7 +120,7 @@ def _event_from_row(row: GroupGridRow, group_id: int, provider: str) -> Event:
         source=SourceLocator(
             url=GROUP_SOURCE_URL,
             table="grid",
-            row=f"{group_id}:{row.day.isoformat()}",
+            row=row.day.isoformat(),
         ),
         location=normalize_text(row.room),
         description="\n".join(description_lines),

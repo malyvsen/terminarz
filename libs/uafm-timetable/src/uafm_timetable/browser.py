@@ -1,22 +1,18 @@
-"""Firefox automation for the dziekanat student plan and iCal export."""
+"""Firefox automation for the dziekanat group plan (PlanyGrup) grid."""
 
 import logging
 from collections.abc import Callable
 from datetime import date
-from pathlib import Path
 from typing import Protocol
 from urllib.parse import urlparse
 
 from .credentials import Credentials
-from .download import download_export
 from .group_grid import GroupGridRow, RawGridRow, parse_grid_rows
 
 logger = logging.getLogger(__name__)
 
 LOGIN_URL = "https://dziekanat.uafm.edu.pl/LogowanieOidc"
-SCHEDULE_SEARCH_URL = "https://dziekanat.uafm.edu.pl/Plany/PlanyStudentow"
 GROUP_PLAN_URL = "https://dziekanat.uafm.edu.pl/Plany/PlanyGrup"
-EXPORT_URL = "https://dziekanat.uafm.edu.pl/Plany/WydrukStudentaical"
 
 # Reads the rendered PlanyGrup grid in document order: each data row comes
 # with its owning `Data Zajęć` group header. textContent (not innerText) keeps
@@ -45,14 +41,11 @@ return (() => {
 """
 
 __all__ = [
-    "EXPORT_URL",
     "GROUP_PLAN_URL",
     "LOGIN_URL",
-    "SCHEDULE_SEARCH_URL",
     "Browser",
     "choose_otp_device",
     "fetch_group_grid",
-    "fetch_timetable_ical",
 ]
 
 
@@ -65,14 +58,10 @@ class Browser(Protocol):
         code_factory: Callable[[], str],
         otp_device: str | None = None,
     ) -> None: ...
-    def open_schedule_search(self) -> None: ...
-    def set_date_range(self, start: date, end: date) -> None: ...
-    def wait_results(self) -> None: ...
-    def open_group_plan(self, group_id: int) -> None: ...
+    def open_group_plan(self) -> None: ...
     def set_group_date_range(self, start: date, end: date) -> None: ...
     def wait_group_results(self) -> None: ...
     def group_grid_rows(self) -> list[RawGridRow]: ...
-    def session_cookies(self) -> list[dict]: ...
     def quit(self) -> None: ...
 
 
@@ -119,35 +108,9 @@ def _logged_in(
     return browser
 
 
-def fetch_timetable_ical(
-    start: date,
-    end: date,
-    dest: Path | str,
-    credentials: Credentials,
-    browser_factory: Callable[[], Browser] | None = None,
-    code_generator: Callable[[str], str] | None = None,
-) -> Path:
-    make_browser = browser_factory or FirefoxBrowser
-    code_for = code_generator or _default_code
-    browser: Browser | None = None
-    try:
-        browser = _logged_in(credentials, make_browser, code_for)
-        logger.info("Opening student plan")
-        browser.open_schedule_search()
-        logger.info("Setting date range %s to %s", start.isoformat(), end.isoformat())
-        browser.set_date_range(start, end)
-        browser.wait_results()
-        logger.info("Downloading iCal export")
-        return download_export(browser.session_cookies(), EXPORT_URL, dest)
-    finally:
-        if browser is not None:
-            browser.quit()
-
-
 def fetch_group_grid(
     start: date,
     end: date,
-    group_id: int,
     credentials: Credentials,
     browser_factory: Callable[[], Browser] | None = None,
     code_generator: Callable[[str], str] | None = None,
@@ -157,8 +120,8 @@ def fetch_group_grid(
     browser: Browser | None = None
     try:
         browser = _logged_in(credentials, make_browser, code_for)
-        logger.info("Opening group plan %d", group_id)
-        browser.open_group_plan(group_id)
+        logger.info("Opening group plan")
+        browser.open_group_plan()
         logger.info(
             "Setting group date range %s to %s", start.isoformat(), end.isoformat()
         )
@@ -166,7 +129,7 @@ def fetch_group_grid(
         browser.wait_group_results()
         logger.info("Reading group grid rows")
         rows = parse_grid_rows(browser.group_grid_rows())
-        logger.info("Scraped %d group grid rows for group %d", len(rows), group_id)
+        logger.info("Scraped %d group grid rows", len(rows))
         return rows
     finally:
         if browser is not None:
@@ -335,17 +298,8 @@ class FirefoxBrowser:
                 f"{self._keycloak_error() or self._driver.current_url}"
             ) from exc
 
-    def open_schedule_search(self) -> None:
-        self._driver.get(SCHEDULE_SEARCH_URL)
-
-    def set_date_range(self, start: date, end: date) -> None:
-        self._set_range(start, end, "FiltrujDane(gridViewPlanyStudentow);")
-
-    def wait_results(self) -> None:
-        self._wait_grid_settled("gridViewPlanyStudentow", "Student plan")
-
-    def open_group_plan(self, group_id: int) -> None:
-        self._driver.get(f"{GROUP_PLAN_URL}/{group_id}")
+    def open_group_plan(self) -> None:
+        self._driver.get(GROUP_PLAN_URL)
 
     def set_group_date_range(self, start: date, end: date) -> None:
         self._set_range(start, end, "FiltrujDane(window.gridViewPlanyGrup, null);")
@@ -415,9 +369,6 @@ class FirefoxBrowser:
             raise RuntimeError(
                 f"{label} results never settled for the requested range"
             ) from exc
-
-    def session_cookies(self) -> list[dict]:
-        return self._driver.get_cookies()
 
     def quit(self) -> None:
         self._driver.quit()

@@ -300,7 +300,7 @@ def test_uafm_failure_aborts(tmp_path):
     service = FakeService()
 
     def _fail(start, end, state_dir):
-        raise RuntimeError("UAFM download failed: no network")
+        raise RuntimeError("UAFM group plan fetch failed: no network")
 
     with pytest.raises(RuntimeError, match="UAFM"):
         run_providers(

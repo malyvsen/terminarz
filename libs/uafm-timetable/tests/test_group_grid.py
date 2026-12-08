@@ -4,15 +4,11 @@ Row fixtures mirror the live 2026-12-16 narrow range with the group-only
 Szkolenie row, plus wide-range rows from October.
 """
 
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 import pytest
-from schedule_types import Event, SourceLocator
 from uafm_timetable.group_grid import RawGridRow, events_from_grid, parse_grid_rows
-from uafm_timetable.mapping import merge_personal_and_group
 
-WARSAW = ZoneInfo("Europe/Warsaw")
 DEC_16 = "Data Zajęć: 2026.12.16 środa"
 
 
@@ -93,24 +89,6 @@ def _dec16_rows():
     ]
 
 
-def _moment(day, clock):
-    year, month, day_no = (int(part) for part in day.split("-"))
-    hour, minute = (int(part) for part in clock.split(":"))
-    return datetime(year, month, day_no, hour, minute, tzinfo=WARSAW)
-
-
-def _personal_event(subject, start, end):
-    return Event(
-        provider="uafm",
-        title=subject,
-        start=_moment("2026-12-16", start),
-        end=_moment("2026-12-16", end),
-        subject=subject,
-        kind="War",
-        source=SourceLocator(url="dziekanat-export", table="ical", row="personal"),
-    )
-
-
 def test_parses_narrow_range_rows():
     rows = parse_grid_rows(_dec16_rows())
     assert [row.day for row in rows] == [date(2026, 12, 16)] * 4
@@ -157,7 +135,7 @@ def test_parses_wide_range_headers():
 
 
 def test_events_carry_times_location_and_grid_source():
-    (event,) = events_from_grid(parse_grid_rows(_dec16_rows()[:1]), 540260)
+    (event,) = events_from_grid(parse_grid_rows(_dec16_rows()[:1]))
     assert event.provider == "uafm"
     assert event.title == "Wymowa"
     assert event.subject == "Wymowa"
@@ -167,14 +145,14 @@ def test_events_carry_times_location_and_grid_source():
     assert event.location == "bud.D D 319 - PRACOWNIA AKTORSKA"
     assert event.source.url == "dziekanat-plany-grup"
     assert event.source.table == "grid"
-    assert event.source.row == "540260:2026-12-16"
+    assert event.source.row == "2026-12-16"
     assert event.description == (
         "Prowadzący: dr Kinga Kowalska\nForma zaliczenia: Zaliczenie"
     )
 
 
 def test_empty_form_falls_back_to_subject_kind():
-    (event,) = events_from_grid(parse_grid_rows(_dec16_rows()[2:3]), 540260)
+    (event,) = events_from_grid(parse_grid_rows(_dec16_rows()[2:3]))
     assert event.title == "Szkolenie przez Rzecznika Akademickiego i SPP UAFM"
     assert event.kind == event.subject
     assert event.start.isoformat() == "2026-12-16T17:30:00+01:00"
@@ -187,7 +165,6 @@ def test_brak_notes_map_to_empty():
     for notes in ["Brak", " brak ", "BRAK", ""]:
         (event,) = events_from_grid(
             parse_grid_rows([RawGridRow(header=DEC_16, cells=_cells(notes=notes))]),
-            540260,
         )
         assert "Uwagi:" not in event.description
         assert "Grupy:" not in event.description
@@ -198,7 +175,6 @@ def test_real_notes_survive_without_grupy_line():
         parse_grid_rows(
             [RawGridRow(header=DEC_16, cells=_cells(notes="Zajęcia odwołane"))]
         ),
-        540260,
     )
     assert "Uwagi: Zajęcia odwołane" in event.description
     assert "Grupy:" not in event.description
@@ -210,7 +186,6 @@ def test_unknown_form_fails_loud():
             parse_grid_rows(
                 [RawGridRow(header=DEC_16, cells=_cells(form="Foo"))],
             ),
-            540260,
         )
 
 
@@ -228,7 +203,6 @@ def test_bad_time_fails_loud():
     with pytest.raises(ValueError, match="Bad Czas od 'oops'"):
         events_from_grid(
             parse_grid_rows([RawGridRow(header=DEC_16, cells=_cells(start="oops"))]),
-            540260,
         )
 
 
@@ -238,7 +212,6 @@ def test_end_before_start_fails_loud():
             parse_grid_rows(
                 [RawGridRow(header=DEC_16, cells=_cells(start="13:45", end="12:10"))],
             ),
-            540260,
         )
 
 
@@ -246,37 +219,16 @@ def test_empty_title_fails_loud():
     with pytest.raises(ValueError, match="Empty subject"):
         events_from_grid(
             parse_grid_rows([RawGridRow(header=DEC_16, cells=_cells(subject="  "))]),
-            540260,
         )
 
 
-def test_merge_prefers_personal_and_keeps_szkolenie_once():
-    personal = [
-        _personal_event("Wymowa", "12:10", "13:45"),
-        _personal_event("Podstawowy trening aktorski", "13:50", "17:05"),
-        _personal_event("Wiedza o teatrze", "19:40", "21:15"),
-    ]
-    group = events_from_grid(parse_grid_rows(_dec16_rows()), 540260)
-    merged = merge_personal_and_group(personal, group)
-    assert [event.subject for event in merged] == [
+def test_dec16_grid_has_no_grupy_lines():
+    events = events_from_grid(parse_grid_rows(_dec16_rows()))
+    assert [event.subject for event in events] == [
         "Wymowa",
         "Podstawowy trening aktorski",
-        "Wiedza o teatrze",
         "Szkolenie przez Rzecznika Akademickiego i SPP UAFM",
+        "Wiedza o teatrze",
     ]
-    assert [event.source.table for event in merged] == ["ical"] * 3 + ["grid"]
-    (szkolenie,) = [event for event in merged if event.source.table == "grid"]
-    assert szkolenie.source.row == "540260:2026-12-16"
-    assert szkolenie.start.isoformat() == "2026-12-16T17:30:00+01:00"
-
-
-def test_merge_dedups_despite_different_source_details():
-    personal = [_personal_event("Wymowa", "12:10", "13:45")]
-    group = events_from_grid(parse_grid_rows(_dec16_rows()[:1]), 540260)
-    assert group[0].source.row == "540260:2026-12-16"
-    (merged_wymowa,) = [
-        event
-        for event in merge_personal_and_group(personal, group)
-        if event.subject == "Wymowa"
-    ]
-    assert merged_wymowa.source.table == "ical"
+    assert all("Grupy:" not in event.description for event in events)
+    assert all(event.source.row == "2026-12-16" for event in events)

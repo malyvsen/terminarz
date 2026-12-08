@@ -1,12 +1,9 @@
 from datetime import date
-from pathlib import Path
 
 import pytest
-import uafm_timetable.browser as browser_module
 from uafm_timetable.browser import (
     choose_otp_device,
     fetch_group_grid,
-    fetch_timetable_ical,
 )
 from uafm_timetable.credentials import Credentials
 from uafm_timetable.group_grid import GroupGridRow, RawGridRow
@@ -15,13 +12,9 @@ from uafm_timetable.group_grid import GroupGridRow, RawGridRow
 class FakeBrowser:
     def __init__(
         self,
-        cookies: list[dict] | None = None,
         rows: list[RawGridRow] | None = None,
     ) -> None:
         self.calls: list[tuple] = []
-        self.cookies = (
-            cookies if cookies is not None else [{"name": "session", "value": "abc"}]
-        )
         self._rows = rows if rows is not None else []
 
     def open_login(self) -> None:
@@ -36,17 +29,8 @@ class FakeBrowser:
     ) -> None:
         self.calls.append(("login", username, password, code_factory(), otp_device))
 
-    def open_schedule_search(self) -> None:
-        self.calls.append(("open_schedule_search",))
-
-    def set_date_range(self, start: date, end: date) -> None:
-        self.calls.append(("set_date_range", start, end))
-
-    def wait_results(self) -> None:
-        self.calls.append(("wait_results",))
-
-    def open_group_plan(self, group_id: int) -> None:
-        self.calls.append(("open_group_plan", group_id))
+    def open_group_plan(self) -> None:
+        self.calls.append(("open_group_plan",))
 
     def set_group_date_range(self, start: date, end: date) -> None:
         self.calls.append(("set_group_date_range", start, end))
@@ -58,59 +42,8 @@ class FakeBrowser:
         self.calls.append(("group_grid_rows",))
         return self._rows
 
-    def session_cookies(self) -> list[dict]:
-        self.calls.append(("session_cookies",))
-        return self.cookies
-
     def quit(self) -> None:
         self.calls.append(("quit",))
-
-
-def test_login_filter_download_sequence(tmp_path, monkeypatch):
-    credentials = Credentials(
-        username="student1",
-        password="secret",
-        totp_secret="JBSWY3DPEHPK3PXP",
-        otp_device="terminarz",
-    )
-    browser = FakeBrowser()
-    downloaded: dict = {}
-
-    def fake_download(cookies, url, dest):
-        downloaded["cookies"] = cookies
-        downloaded["url"] = url
-        target = Path(dest)
-        target.write_text("BEGIN:VCALENDAR\nEND:VCALENDAR\n", encoding="utf-8")
-        return target
-
-    monkeypatch.setattr(browser_module, "download_export", fake_download)
-    dest = tmp_path / "timetable.ics"
-    start = date(2026, 10, 1)
-    end = date(2027, 1, 31)
-    result = fetch_timetable_ical(
-        start,
-        end,
-        dest,
-        credentials,
-        browser_factory=lambda: browser,
-        code_generator=lambda secret: "123456",
-    )
-    kinds = [call[0] for call in browser.calls]
-    assert kinds == [
-        "open_login",
-        "login",
-        "open_schedule_search",
-        "set_date_range",
-        "wait_results",
-        "session_cookies",
-        "quit",
-    ]
-    assert browser.calls[1] == ("login", "student1", "secret", "123456", "terminarz")
-    assert browser.calls[3] == ("set_date_range", start, end)
-    assert downloaded["cookies"] == browser.cookies
-    assert downloaded["url"].endswith("/Plany/WydrukStudentaical")
-    assert result == dest
-    assert dest.exists()
 
 
 def test_choose_otp_device_single():
@@ -190,7 +123,6 @@ def test_fetch_group_grid_sequence():
     rows = fetch_group_grid(
         start,
         end,
-        540260,
         credentials,
         browser_factory=lambda: browser,
         code_generator=lambda secret: "123456",
@@ -205,7 +137,7 @@ def test_fetch_group_grid_sequence():
         "group_grid_rows",
         "quit",
     ]
-    assert browser.calls[2] == ("open_group_plan", 540260)
+    assert browser.calls[2] == ("open_group_plan",)
     assert browser.calls[3] == ("set_group_date_range", start, end)
     assert isinstance(rows[0], GroupGridRow)
     assert [row.title for row in rows] == [

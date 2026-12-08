@@ -1,13 +1,9 @@
-from datetime import date, datetime
-from zoneinfo import ZoneInfo
+from datetime import date
 
 import pytest
 from providers_config import UafmConfig
-from schedule_types import Event, SourceLocator
 from sync.uafm_flow import collect_uafm
 from uafm_timetable import GroupGridRow
-
-WARSAW = ZoneInfo("Europe/Warsaw")
 
 
 def _config(**overrides):
@@ -16,23 +12,6 @@ def _config(**overrides):
         password="secret",
         totp_secret="JBSWY3DPEHPK3PXP",
         **overrides,
-    )
-
-
-def _moment(clock):
-    hour, minute = (int(part) for part in clock.split(":"))
-    return datetime(2026, 12, 16, hour, minute, tzinfo=WARSAW)
-
-
-def _wymowa_event():
-    return Event(
-        provider="uafm",
-        title="Wymowa",
-        start=_moment("12:10"),
-        end=_moment("13:45"),
-        subject="Wymowa",
-        kind="War",
-        source=SourceLocator(url="dziekanat", table="ical", row="uid-1"),
     )
 
 
@@ -51,56 +30,48 @@ def _grid_row(title, start, end, form="War"):
     )
 
 
-def _wymowa_row():
-    return _grid_row("Wymowa", "12:10", "13:45")
+def _dec16_rows():
+    return [
+        _grid_row("Wymowa", "12:10", "13:45"),
+        _grid_row("Podstawowy trening aktorski", "13:50", "17:05"),
+        _grid_row(
+            "Szkolenie przez Rzecznika Akademickiego i SPP UAFM",
+            "17:30",
+            "19:00",
+            form="",
+        ),
+        _grid_row("Wiedza o teatrze", "19:40", "21:15", form="Wyk"),
+    ]
 
 
-def _szkolenie_row():
-    return _grid_row(
-        "Szkolenie przez Rzecznika Akademickiego i SPP UAFM", "17:30", "19:00", form=""
-    )
+def test_collects_grid_rows_once(tmp_path):
+    seen = {}
 
-
-def test_skips_group_fetch_without_group_plan_id(tmp_path):
-    def _fail_group(start, end, group_id):
-        raise AssertionError("group fetch must not run")
+    def _group(start, end):
+        seen["args"] = (start, end)
+        return _dec16_rows()
 
     events = collect_uafm(
         date(2026, 12, 16),
         date(2026, 12, 16),
         tmp_path,
         _config(),
-        personal_fetcher=lambda s, e, d: [_wymowa_event()],
-        group_fetcher=_fail_group,
-    )
-    assert [event.title for event in events] == ["Wymowa"]
-
-
-def test_merges_group_events_when_configured(tmp_path):
-    seen = {}
-
-    def _group(start, end, group_id):
-        seen["args"] = (start, end, group_id)
-        return [_wymowa_row(), _szkolenie_row()]
-
-    events = collect_uafm(
-        date(2026, 12, 16),
-        date(2026, 12, 16),
-        tmp_path,
-        _config(group_plan_id=540260),
-        personal_fetcher=lambda s, e, d: [_wymowa_event()],
         group_fetcher=_group,
     )
-    assert seen["args"] == (date(2026, 12, 16), date(2026, 12, 16), 540260)
+    assert seen["args"] == (date(2026, 12, 16), date(2026, 12, 16))
     assert [event.title for event in events] == [
         "Wymowa",
+        "Podstawowy trening aktorski",
         "Szkolenie przez Rzecznika Akademickiego i SPP UAFM",
+        "Wiedza o teatrze",
     ]
-    assert [event.source.table for event in events] == ["ical", "grid"]
+    assert all(event.source.table == "grid" for event in events)
+    assert all(event.source.row == "2026-12-16" for event in events)
+    assert all("Grupy:" not in event.description for event in events)
 
 
 def test_group_failure_aborts(tmp_path):
-    def _fail_group(start, end, group_id):
+    def _fail_group(start, end):
         raise RuntimeError("no network")
 
     with pytest.raises(RuntimeError, match="UAFM group plan fetch failed"):
@@ -108,7 +79,6 @@ def test_group_failure_aborts(tmp_path):
             date(2026, 12, 16),
             date(2026, 12, 16),
             tmp_path,
-            _config(group_plan_id=540260),
-            personal_fetcher=lambda s, e, d: [_wymowa_event()],
+            _config(),
             group_fetcher=_fail_group,
         )
