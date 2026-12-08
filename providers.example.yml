@@ -4,6 +4,10 @@ uafm:
   password: ""
   otp_device: "terminarz"
   totp_secret: ""
+  # Optional: merge the PlanyGrup grid for this year-group into the personal
+  # export, so group-only events are collected too. Resolve the id once via
+  # POST /Plany/ZnajdzGrupe exact match (e.g. Aktorstwo/26 is 540260).
+  # group_plan_id: 540260
   # Manual corrections applied after collection, before the calendar sync.
   # Each entry either adds a missing event or adjusts/drops collected ones.
   overrides:

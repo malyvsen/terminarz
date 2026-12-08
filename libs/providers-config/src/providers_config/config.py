@@ -58,6 +58,7 @@ class UafmConfig:
     totp_secret: str
     calendar: str = "UAFM"
     otp_device: str | None = None
+    group_plan_id: int | None = None
     overrides: tuple[OverrideRule, ...] = ()
 
 
@@ -100,6 +101,17 @@ def _required_text(section: dict, key: str, path: Path, *, spaceless=False) -> s
 def _optional_text(section: dict, key: str) -> str | None:
     text = str(section.get(key) or "").strip()
     return text or None
+
+
+def _optional_group_plan_id(section: dict, path: Path) -> int | None:
+    raw = section.get("group_plan_id")
+    if raw is None:
+        return None
+    if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
+        raise ValueError(
+            f"Invalid uafm section in {path}: group_plan_id must be a positive integer"
+        )
+    return raw
 
 
 def _parse_clock(raw: object, where: str) -> Time:
@@ -289,6 +301,7 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             totp_secret=_required_text(section, "totp_secret", path, spaceless=True),
             calendar=str(section.get("calendar") or "UAFM"),
             otp_device=_optional_text(section, "otp_device"),
+            group_plan_id=_optional_group_plan_id(section, path),
             overrides=_parse_overrides(section.get("overrides"), "uafm", path),
         )
     if "cmuj" in raw and raw["cmuj"] is not None:
