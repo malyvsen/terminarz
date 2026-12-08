@@ -157,6 +157,50 @@ def test_matrix_synthetic_pdf(tmp_path):
     assert by_date.get(_monday(22)) == "2xLAR"
 
 
+def _rodzinna_matrix_pdf(path):
+    doc = SimpleDocTemplate(str(path), pagesize=landscape(A4))
+    grid = [
+        ["Grupa \\ Tydzień", "1", "2"],
+        ["8", "", ""],
+    ]
+    grid_style = TableStyle(
+        [
+            ("GRID", (0, 0), (-1, -1), 1, colors.black),
+            ("BACKGROUND", (1, 1), (1, 1), colors.green),
+            ("BACKGROUND", (2, 1), (2, 1), colors.red),
+        ]
+    )
+    legend = [["", "Medycyna rodzinna"], ["", "Chirurgia"], ["EBM", "Ebm Subject"]]
+    legend_style = TableStyle(
+        [
+            ("GRID", (0, 0), (-1, -1), 1, colors.black),
+            ("BACKGROUND", (0, 0), (0, 0), colors.green),
+            ("BACKGROUND", (0, 1), (0, 1), colors.red),
+        ]
+    )
+    doc.build(
+        [
+            Table(grid, style=grid_style),
+            Spacer(1, 24),
+            Table(legend, style=legend_style),
+        ]
+    )
+
+
+def test_matrix_rodzinna_starts_at_0730(tmp_path):
+    path = tmp_path / "rodzinna-matrix.pdf"
+    _rodzinna_matrix_pdf(path)
+    entry = _entry(kind="rotation-matrix", groups=())
+    events = extract_matrix_events(str(path), entry, WEEKS, "8")
+    blocks = [e for e in events if e.kind == "block"]
+    rodzinna = [e for e in blocks if e.subject == "Medycyna rodzinna"]
+    other = [e for e in blocks if e.subject == "Chirurgia"]
+    assert rodzinna and other
+    assert all((e.start.hour, e.start.minute) == (7, 30) for e in rodzinna)
+    assert all((e.start.hour, e.start.minute) == (8, 0) for e in other)
+    assert all((e.end.hour, e.end.minute) == (13, 30) for e in blocks)
+
+
 def _neuro_book(path):
     book = Workbook()
     sheet = book.active
