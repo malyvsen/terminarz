@@ -613,12 +613,14 @@ source = { editable = "libs/providers-config" }
 dependencies = [
     { name = "pyyaml" },
     { name = "schedule-types" },
+    { name = "uj-open" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "pyyaml", specifier = ">=6.0.0" },
     { name = "schedule-types", editable = "libs/schedule-types" },
+    { name = "uj-open", editable = "libs/uj-open" },
 ]
 
 [[package]]
@@ -900,6 +902,7 @@ dependencies = [
     { name = "providers-config" },
     { name = "schedule-types" },
     { name = "uafm-timetable" },
+    { name = "uj-open" },
 ]
 
 [package.metadata]
@@ -909,6 +912,7 @@ requires-dist = [
     { name = "providers-config", editable = "libs/providers-config" },
     { name = "schedule-types", editable = "libs/schedule-types" },
     { name = "uafm-timetable", editable = "libs/uafm-timetable" },
+    { name = "uj-open", editable = "libs/uj-open" },
 ]
 
 [[package]]

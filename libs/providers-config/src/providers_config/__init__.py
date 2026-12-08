@@ -5,6 +5,7 @@ from .config import (
     CmujConfig,
     ProvidersConfig,
     UafmConfig,
+    UjOpenConfig,
     load_providers,
 )
 
@@ -13,5 +14,6 @@ __all__ = [
     "CmujConfig",
     "ProvidersConfig",
     "UafmConfig",
+    "UjOpenConfig",
     "load_providers",
 ]

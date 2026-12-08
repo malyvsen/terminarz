@@ -29,3 +29,9 @@ cmuj:
   calendar: CMUJ
   year: "IV"
   subgroup: "8.2"
+
+uj-open:
+  calendar: UJ Otwarty
+  max_duration_hours: 3
+  skip_paid: true
+  model: qwen3.8:27b

@@ -16,6 +16,7 @@ from schedule_types import (
     EventMatcher,
     OverrideRule,
 )
+from uj_open import DEFAULT_MODEL
 
 DEFAULT_STATE_DIR = Path(".state")
 PROVIDERS_FILENAME = "providers.yml"
@@ -47,6 +48,7 @@ __all__ = [
     "CmujConfig",
     "ProvidersConfig",
     "UafmConfig",
+    "UjOpenConfig",
     "load_providers",
 ]
 
@@ -71,9 +73,19 @@ class CmujConfig:
 
 
 @dataclass(frozen=True)
+class UjOpenConfig:
+    calendar: str = "UJ Otwarty"
+    max_duration_hours: float = 3.0
+    skip_paid: bool = True
+    model: str = DEFAULT_MODEL
+    overrides: tuple[OverrideRule, ...] = ()
+
+
+@dataclass(frozen=True)
 class ProvidersConfig:
     uafm: UafmConfig | None = None
     cmuj: CmujConfig | None = None
+    uj_open: UjOpenConfig | None = None
 
     def ids(self) -> list[str]:
         found = []
@@ -81,12 +93,18 @@ class ProvidersConfig:
             found.append("uafm")
         if self.cmuj is not None:
             found.append("cmuj")
+        if self.uj_open is not None:
+            found.append("uj-open")
         return found
 
     def overrides_for(self, provider: str) -> tuple[OverrideRule, ...]:
-        section = getattr(self, provider, None)
+        section = getattr(self, _section_attr(provider), None)
         overrides = getattr(section, "overrides", ())
         return tuple(overrides)
+
+
+def _section_attr(provider: str) -> str:
+    return "uj_open" if provider == "uj-open" else provider
 
 
 def _required_text(section: dict, key: str, path: Path, *, spaceless=False) -> str:
@@ -110,6 +128,29 @@ def _optional_group_plan_id(section: dict, path: Path) -> int | None:
     if isinstance(raw, bool) or not isinstance(raw, int) or raw <= 0:
         raise ValueError(
             f"Invalid uafm section in {path}: group_plan_id must be a positive integer"
+        )
+    return raw
+
+
+def _uj_open_duration(section: dict, path: Path) -> float:
+    raw = section.get("max_duration_hours")
+    if raw is None:
+        return 3.0
+    if isinstance(raw, bool) or not isinstance(raw, int | float) or raw <= 0:
+        raise ValueError(
+            f"Invalid uj-open section in {path}: "
+            "max_duration_hours must be a positive number"
+        )
+    return float(raw)
+
+
+def _uj_open_skip_paid(section: dict, path: Path) -> bool:
+    raw = section.get("skip_paid")
+    if raw is None:
+        return True
+    if not isinstance(raw, bool):
+        raise ValueError(
+            f"Invalid uj-open section in {path}: skip_paid must be true or false"
         )
     return raw
 
@@ -317,4 +358,19 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
             calendar=str(section.get("calendar") or "CMUJ"),
             overrides=_parse_overrides(section.get("overrides"), "cmuj", path),
         )
-    return ProvidersConfig(uafm=uafm, cmuj=cmuj)
+    uj_open = None
+    if "uj-open" in raw and raw["uj-open"] is not None:
+        section = raw["uj-open"]
+        if not isinstance(section, dict):
+            raise ValueError("Invalid uj-open section: must be a mapping")
+        model = str(section.get("model") or DEFAULT_MODEL).strip()
+        if not model:
+            raise ValueError("Invalid uj-open section: model must be non-empty")
+        uj_open = UjOpenConfig(
+            calendar=str(section.get("calendar") or "UJ Otwarty"),
+            max_duration_hours=_uj_open_duration(section, path),
+            skip_paid=_uj_open_skip_paid(section, path),
+            model=model,
+            overrides=_parse_overrides(section.get("overrides"), "uj-open", path),
+        )
+    return ProvidersConfig(uafm=uafm, cmuj=cmuj, uj_open=uj_open)

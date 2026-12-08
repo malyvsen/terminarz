@@ -5,6 +5,7 @@ requires-python = ">=3.15"
 dependencies = [
     "pyyaml>=6.0.0",
     "schedule-types",
+    "uj-open",
 ]
 
 [build-system]
@@ -13,3 +14,4 @@ build-backend = "uv_build"
 
 [tool.uv.sources]
 schedule-types = { workspace = true }
+uj-open = { workspace = true }
