@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
 
 import yaml
 
@@ -78,31 +77,14 @@ def _optional_text(section: dict, key: str) -> str | None:
     return text or None
 
 
-def _uj_open_calendar(section: dict) -> str:
-    text = str(section.get("calendar") or DEFAULT_UJ_OPEN_CALENDAR).strip()
-    return text or DEFAULT_UJ_OPEN_CALENDAR
-
-
 def _uj_open_center(section: dict) -> tuple[float, float]:
     if section.get("center") is None:
         return DEFAULT_UJ_OPEN_CENTER
-    raw_center = section["center"]
-    lat: Any = None
-    lon: Any = None
-    if isinstance(raw_center, dict):
-        lat = raw_center.get("lat", raw_center.get("latitude"))
-        lon = raw_center.get("lon", raw_center.get("longitude"))
-    elif isinstance(raw_center, (list, tuple)):
-        if len(raw_center) == 2:
-            lat, lon = raw_center
-    elif isinstance(raw_center, str):
-        parts = raw_center.replace(";", ",").split(",")
-        if len(parts) == 2:
-            lat, lon = (part.strip() for part in parts)
-    if lat is None or lon is None:
+    raw = section["center"]
+    if not isinstance(raw, (list, tuple)) or len(raw) != 2:
         raise ValueError("Invalid uj_open section: center must be [lat, lon]")
     try:
-        center = (float(lat), float(lon))
+        center = (float(raw[0]), float(raw[1]))
     except (TypeError, ValueError) as exc:
         raise ValueError("Invalid uj_open section: center must be [lat, lon]") from exc
     if not (-90 <= center[0] <= 90 and -180 <= center[1] <= 180):
@@ -160,7 +142,8 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
         if not isinstance(section, dict):
             raise ValueError("Invalid uj_open section: must be a mapping")
         uj_open = UjOpenConfig(
-            calendar=_uj_open_calendar(section),
+            calendar=str(section.get("calendar") or DEFAULT_UJ_OPEN_CALENDAR).strip()
+            or DEFAULT_UJ_OPEN_CALENDAR,
             center=_uj_open_center(section),
             radius_km=_uj_open_radius(section),
         )
