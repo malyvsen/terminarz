@@ -37,7 +37,7 @@ class Browser(Protocol):
     ) -> None: ...
     def open_schedule_search(self) -> None: ...
     def set_date_range(self, start: date, end: date) -> None: ...
-    def wait_results_in_range(self, start: date, end: date) -> None: ...
+    def wait_results(self) -> None: ...
     def session_cookies(self) -> list[dict]: ...
     def quit(self) -> None: ...
 
@@ -93,7 +93,7 @@ def fetch_timetable_ical(
         browser.open_schedule_search()
         logger.info("Setting date range %s to %s", start.isoformat(), end.isoformat())
         browser.set_date_range(start, end)
-        browser.wait_results_in_range(start, end)
+        browser.wait_results()
         logger.info("Downloading iCal export")
         return download_export(browser.session_cookies(), EXPORT_URL, dest)
     finally:
@@ -219,13 +219,13 @@ class FirefoxBrowser:
         from selenium.common.exceptions import TimeoutException
 
         try:
-            self._wait().until(lambda _: self._otp_devices())
+            devices = self._wait().until(lambda _: self._otp_devices())
         except TimeoutException as exc:
             raise RuntimeError(
                 "Keycloak OTP choice never appeared: "
                 f"{self._keycloak_error() or 'no devices found'}"
             ) from exc
-        self._click_device(choose_otp_device(self._otp_devices(), otp_device))
+        self._click_device(choose_otp_device(devices, otp_device))
 
     def _submit_otp(self, code: str) -> None:
         from selenium.common.exceptions import NoSuchElementException, TimeoutException
@@ -285,10 +285,9 @@ class FirefoxBrowser:
                 )
         self._driver.execute_script("FiltrujDane(gridViewPlanyStudentow);")
 
-    def wait_results_in_range(self, start: date, end: date) -> None:
+    def wait_results(self) -> None:
         from selenium.common.exceptions import TimeoutException
 
-        del start, end
         try:
             self._wait(5).until(
                 lambda driver: driver.execute_script(

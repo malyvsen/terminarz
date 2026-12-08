@@ -26,7 +26,6 @@ def collect_uafm(
     from uafm_timetable import fetch_timetable_ical
 
     dest = state_dir / "downloads" / "uafm-timetable.ics"
-    dest.parent.mkdir(parents=True, exist_ok=True)
     credentials = Credentials(
         username=uafm_config.username,
         password=uafm_config.password,
@@ -41,6 +40,6 @@ def collect_uafm(
         records = parse_ical(dest.read_text(encoding="utf-8"))
     except Exception as exc:
         raise RuntimeError(f"UAFM parse failed: {exc}") from exc
-    events = events_from_ical(records, provider="uafm", source_url="dziekanat-export")
+    events = events_from_ical(records)
     logger.info("Collected %d UAFM events", len(events))
     return events

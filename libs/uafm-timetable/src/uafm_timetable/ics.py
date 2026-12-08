@@ -3,31 +3,9 @@
 import re
 from dataclasses import dataclass
 
-FORM_TOKENS = {
-    "war",
-    "warsztat",
-    "wyk",
-    "wykład",
-    "wyklad",
-    "ćw",
-    "cw",
-    "ćwiczenia",
-    "cwiczenia",
-    "kon",
-    "konwersatorium",
-    "lab",
-    "laboratorium",
-    "sem",
-    "seminarium",
-    "lek",
-    "lektorat",
-    "proj",
-    "projekt",
-}
-
 _PROPERTY_RE = re.compile(r"([A-Za-z0-9-]+)((?:;[^:]*)?):(.*)", re.DOTALL)
 
-__all__ = ["FORM_TOKENS", "IcalEvent", "normalize_text", "parse_ical"]
+__all__ = ["IcalEvent", "parse_ical"]
 
 
 @dataclass(frozen=True)
@@ -125,12 +103,3 @@ def _unescape(value: str) -> str:
             out.append(char)
             i += 1
     return "".join(out)
-
-
-def normalize_text(raw: str | None) -> str:
-    if not raw:
-        return ""
-    text = raw.replace("\r\n", "\n").replace("\r", "\n")
-    text = text.replace("\n", " ")
-    text = re.sub(r"(\w)-\s+(\w)", r"\1-\2", text)
-    return re.sub(r"\s+", " ", text).strip()

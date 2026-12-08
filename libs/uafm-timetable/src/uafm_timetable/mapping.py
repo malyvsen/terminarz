@@ -7,16 +7,11 @@ from datetime import datetime
 from schedule_types import Event, SourceLocator
 from schedule_types.time import WARSAW
 
-from .ics import FORM_TOKENS, IcalEvent, normalize_text
+from .ics import IcalEvent
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["events_from_ical"]
-
-_FIELD_RE = re.compile(
-    r"(Grupy|Przedmiot|Sala|Prowadzący|Forma zaliczenia|Forma zajęć|Uwagi"
-    r"|Data zajęć|Czas od|Czas do|Liczba godzin):"
-)
+__all__ = ["FORM_TOKENS", "events_from_ical", "normalize_text"]
 
 # The export renders the whole plan entry; the scheduling duplicates (Data
 # zajęć, Czas od/do, Liczba godzin) and the constant form flag (Forma zajęć)
@@ -88,6 +83,38 @@ def _description_fields(record: IcalEvent) -> dict[str, str]:
         elif line and line not in _HEADER_LINES:
             raise ValueError(f"Unexpected description line in event {record.uid}")
     return fields
+
+
+def normalize_text(raw: str | None) -> str:
+    if not raw:
+        return ""
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    text = text.replace("\n", " ")
+    text = re.sub(r"(\w)-\s+(\w)", r"\1-\2", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+FORM_TOKENS = {
+    "war",
+    "warsztat",
+    "wyk",
+    "wykład",
+    "wyklad",
+    "ćw",
+    "cw",
+    "ćwiczenia",
+    "cwiczenia",
+    "kon",
+    "konwersatorium",
+    "lab",
+    "laboratorium",
+    "sem",
+    "seminarium",
+    "lek",
+    "lektorat",
+    "proj",
+    "projekt",
+}
 
 
 def _form_kind(record: IcalEvent, raw: str) -> str:

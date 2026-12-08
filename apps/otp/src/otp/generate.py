@@ -14,7 +14,6 @@ def generate_code(provider: str, config: ProvidersConfig) -> str:
                 f"Provider 'uafm' is not configured; supported providers: {supported}"
             )
         # Same one-liner as uafm_timetable.browser._default_code; duplicated
-        # here so this app does not depend on selenium/pdfplumber via
-        # uafm-timetable.
+        # here so this app does not depend on selenium via uafm-timetable.
         return pyotp.TOTP(config.uafm.totp_secret).now()
     raise ValueError(f"Unknown provider {provider!r}; supported providers: {supported}")

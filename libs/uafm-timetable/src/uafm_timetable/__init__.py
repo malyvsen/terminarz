@@ -3,8 +3,8 @@
 from .browser import choose_otp_device, fetch_timetable_ical
 from .credentials import Credentials
 from .download import download_export
-from .ics import FORM_TOKENS, IcalEvent, normalize_text, parse_ical
-from .mapping import events_from_ical
+from .ics import IcalEvent, parse_ical
+from .mapping import FORM_TOKENS, events_from_ical, normalize_text
 
 __all__ = [
     "Credentials",

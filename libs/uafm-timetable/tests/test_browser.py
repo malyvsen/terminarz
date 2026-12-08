@@ -32,8 +32,8 @@ class FakeBrowser:
     def set_date_range(self, start: date, end: date) -> None:
         self.calls.append(("set_date_range", start, end))
 
-    def wait_results_in_range(self, start: date, end: date) -> None:
-        self.calls.append(("wait_results", start, end))
+    def wait_results(self) -> None:
+        self.calls.append(("wait_results",))
 
     def session_cookies(self) -> list[dict]:
         self.calls.append(("session_cookies",))
