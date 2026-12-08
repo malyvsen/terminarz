@@ -24,6 +24,11 @@ HOURS_RE = re.compile(
 DATE_RE = re.compile(r"(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?")
 SUBGROUP_CELL_RE = re.compile(r"^\s*(\d+)\s*$")
 SEMINAR_SCOPE_RE = re.compile(r"\(\s*(\d+)\s*\)")
+SEMINARIA_MARKER_RE = re.compile(r"^\s*SEMINARIA\s*(\([^)]*\))?\s*$", re.IGNORECASE)
+
+# Dash glyphs the department uses for empty harmonogram cells.
+_DASH_CHARS = frozenset({"-", "–", "—", "‐", "‑", "‒", "−"})
+_NON_CLASS_FILLER = frozenset({" ", "\t", "\n", "\r", "·", ".", "/"})
 
 NS = {"w": "http://schemas.openxmlformats.org/wordprocessingml/2006/main"}
 
@@ -52,6 +57,23 @@ def _academic_years(entry: CatalogEntry) -> tuple[int, int]:
         now = datetime.now(WARSAW)
         return (now.year, now.year + 1)
     return (first, second)
+
+
+def _is_non_class_cell(text: str) -> bool:
+    """Dash-only cells and whole-day seminar markers hold no class.
+
+    The seminaria file describes `SEMINARIA (N)` / `SEMINARIA (N-M)` days,
+    so the harmonogram markers would only duplicate as phantom events.
+    """
+
+    if SEMINARIA_MARKER_RE.match(text):
+        return True
+    stripped = text.strip()
+    return (
+        bool(stripped)
+        and any(char in _DASH_CHARS for char in stripped)
+        and all(char in _DASH_CHARS or char in _NON_CLASS_FILLER for char in stripped)
+    )
 
 
 def _body_tables(
@@ -133,10 +155,12 @@ def parse_okulistyka_document(
                     end = _moment(day_text, end_clock, first_year, second_year)
                 except ValueError:
                     continue
+                if _is_non_class_cell(cells[col]):
+                    continue
                 lines = [
                     line.strip() for line in cells[col].splitlines() if line.strip()
                 ]
-                if not lines or lines == ["-"]:
+                if not lines:
                     continue
                 scope_match = SEMINAR_SCOPE_RE.search(cells[col])
                 first = lines[0]

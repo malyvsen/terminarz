@@ -313,16 +313,22 @@ def test_chirurgia_exact_dean_match():
 def _oku_doc(path):
     doc = Document()
     doc.add_paragraph("Grupa 8")
-    table = doc.add_table(rows=3, cols=3)
+    table = doc.add_table(rows=3, cols=5)
     table.rows[0].cells[0].text = ""
     table.rows[0].cells[1].text = "02.10\npt"
     table.rows[0].cells[2].text = "05.10\npon"
+    table.rows[0].cells[3].text = "06.10\nwt"
+    table.rows[0].cells[4].text = "07.10\nśr"
     table.rows[1].cells[0].text = "Ambulatorium Ogólne"
     table.rows[1].cells[1].text = "2\nDr Abacka"
     table.rows[1].cells[2].text = "1\nDr Beck"
+    table.rows[1].cells[3].text = "--"
+    table.rows[1].cells[4].text = "–"
     table.rows[2].cells[0].text = "Zajęcia z opiekunem"
     table.rows[2].cells[1].text = "ZAJĘCIA WPROWADZAJĄCE"
     table.rows[2].cells[2].text = "SEMINARIA (2)"
+    table.rows[2].cells[3].text = "SEMINARIA (2-4)"
+    table.rows[2].cells[4].text = "-"
     doc.add_paragraph("Zajęcia odbywają się w godz. 8:30 – 11:45 w Katedrze Okulistyki")
     doc.add_paragraph("Grupa 9")
     table = doc.add_table(rows=2, cols=2)
@@ -350,15 +356,18 @@ def test_okulistyka_real_shape(tmp_path):
     path = tmp_path / "oku.docx"
     _oku_doc(path)
     scoped = parse_okulistyka_document(str(path), entry, "8", "8.2")
-    assert {e.kind for e in scoped} == {"rotation", "seminar", "clinical"}
+    assert {e.kind for e in scoped} == {"rotation", "clinical"}
+    assert len(scoped) == 2
     assert all("B" in e.title for e in scoped if e.kind == "rotation")
+    assert "--" not in {e.title for e in scoped}
+    assert not any("SEMINARIA (" in e.title for e in scoped)
     assert all(
         (e.start.hour, e.start.minute) == (8, 30)
         and (e.end.hour, e.end.minute) == (11, 45)
         for e in scoped
     )
     scoped_unit = parse_okulistyka_document(str(path), entry, "8", "8.2.1")
-    assert {e.kind for e in scoped_unit} == {"rotation", "seminar", "clinical"}
+    assert {e.kind for e in scoped_unit} == {"rotation", "clinical"}
     assert all("B" in e.title for e in scoped_unit if e.kind == "rotation")
 
     late_entry = _entry(kind="okulistyka", subject="Okulistyka", groups=("9",))
