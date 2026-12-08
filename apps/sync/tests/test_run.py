@@ -274,19 +274,15 @@ _UJ_OPEN_HTML = (
 )
 
 
-def _uj_open_config() -> UjOpenConfig:
-    return UjOpenConfig()
-
-
-def test_uj_open_unknown_provider_lists_configured(tmp_path):
-    config = ProvidersConfig(uj_open=_uj_open_config())
+def test_uj_open_unknown_provider_error(tmp_path):
+    config = ProvidersConfig(uj_open=UjOpenConfig())
     options = RunOptions(providers=("nope",), state_dir=tmp_path, now=NOW)
     with pytest.raises(ValueError, match="uj_open"):
         run_providers(config, options, service_factory=lambda d: FakeService())
 
 
 def test_uj_open_dry_run_performs_no_writes(tmp_path):
-    config = ProvidersConfig(uj_open=_uj_open_config())
+    config = ProvidersConfig(uj_open=UjOpenConfig())
     options = RunOptions(
         providers=("uj_open",), state_dir=tmp_path, now=NOW, dry_run=True
     )
@@ -302,7 +298,7 @@ def test_uj_open_dry_run_performs_no_writes(tmp_path):
 
 
 def test_uj_open_failure_aborts(tmp_path):
-    config = ProvidersConfig(uj_open=_uj_open_config())
+    config = ProvidersConfig(uj_open=UjOpenConfig())
     options = RunOptions(providers=("uj_open",), state_dir=tmp_path, now=NOW)
     service = FakeService()
 
