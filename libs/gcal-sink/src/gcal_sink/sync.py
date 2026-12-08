@@ -118,8 +118,14 @@ def sync_events(
         logger.info("Dry run: would insert %d events", total)
         return SyncResult(inserted=total, updated=0, deleted=0)
 
-    time_min = window_start.isoformat()
-    time_max = window_end.isoformat()
+    if wanted_events:
+        list_start = min([window_start, *(e.start for e in wanted_events)])
+        list_end = max([window_end, *(e.end for e in wanted_events)])
+    else:
+        list_start = window_start
+        list_end = window_end
+    time_min = list_start.isoformat()
+    time_max = list_end.isoformat()
     owned = [
         r for r in _list_all(service, calendar_id, time_min, time_max) if is_owned(r)
     ]

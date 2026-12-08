@@ -140,6 +140,57 @@ def logged(caplog) -> list[str]:
     return [record.getMessage() for record in caplog.records]
 
 
+def test_out_of_window_event_syncs_once():
+    service = FakeCalendarService()
+    wanted = [
+        make_event(
+            start=datetime(2027, 3, 1, 8, 30, tzinfo=WARSAW),
+            end=datetime(2027, 3, 1, 10, 0, tzinfo=WARSAW),
+        )
+    ]
+    first = sync(service, wanted)
+    assert (first.inserted, first.updated, first.deleted) == (1, 0, 0)
+    assert service.owned_count("CMUJ") == 1
+    second = sync(service, wanted)
+    assert (second.inserted, second.updated, second.deleted) == (0, 0, 0)
+    assert service.owned_count("CMUJ") == 1
+
+
+def test_pre_window_event_syncs_once():
+    service = FakeCalendarService()
+    wanted = [
+        make_event(
+            start=datetime(2026, 11, 25, 8, 30, tzinfo=WARSAW),
+            end=datetime(2026, 11, 25, 10, 0, tzinfo=WARSAW),
+        )
+    ]
+    first = sync(service, wanted)
+    assert (first.inserted, first.updated, first.deleted) == (1, 0, 0)
+    assert service.owned_count("CMUJ") == 1
+    second = sync(service, wanted)
+    assert (second.inserted, second.updated, second.deleted) == (0, 0, 0)
+    assert service.owned_count("CMUJ") == 1
+
+
+def test_stale_out_of_window_event_is_pruned():
+    service = FakeCalendarService()
+    stale = make_event(
+        start=datetime(2027, 3, 1, 8, 30, tzinfo=WARSAW),
+        end=datetime(2027, 3, 1, 10, 0, tzinfo=WARSAW),
+    )
+    sync(service, [stale])
+    assert service.owned_count("CMUJ") == 1
+    replacement = make_event(
+        title="Replacement",
+        subject="Chirurgia",
+        start=datetime(2027, 3, 1, 10, 15, tzinfo=WARSAW),
+        end=datetime(2027, 3, 1, 11, 45, tzinfo=WARSAW),
+    )
+    result = sync(service, [replacement])
+    assert (result.inserted, result.updated, result.deleted) == (1, 0, 1)
+    assert service.owned_count("CMUJ") == 1
+
+
 def test_insert_then_unchanged():
     service = FakeCalendarService()
     wanted = [make_event(), make_event(title="Second", subject="Chirurgia")]
