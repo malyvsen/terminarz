@@ -15,24 +15,21 @@ def test_stable_id_ignores_display_edits():
     assert content_hash(first) != content_hash(third)
 
 
-def test_stable_id_ignores_year_and_source_moves():
+def test_stable_id_ignores_source_moves():
     first = make_event()
     moved = make_event(
-        year="V",
         source=make_event().source,
         title="same",
     )
     assert stable_id(first) == stable_id(moved)
 
 
-def test_content_hash_covers_display_and_grouping():
+def test_content_hash_covers_display_and_subject():
     first = make_event()
     for field, value in [
         ("title", "Other title"),
         ("location", "Other room"),
         ("description", "Other teacher"),
-        ("group", "8C"),
-        ("year", "V"),
         ("subject", "Chirurgia"),
     ]:
         assert content_hash(first) != content_hash(make_event(**{field: value}))
@@ -44,7 +41,6 @@ def test_content_hash_covers_display_and_grouping():
         ("provider", "uafm"),
         ("subject", "Chirurgia"),
         ("kind", "exercise"),
-        ("group", "8C"),
     ],
 )
 def test_stable_id_diverges(field, value):

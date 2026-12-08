@@ -55,7 +55,6 @@ def _entry(
         url="https://example.test/file",
         kind=kind,
         academic_year="2026/2027",
-        year="IV",
         subject=subject,
         current=True,
         groups=groups,
@@ -130,7 +129,7 @@ def test_matrix_synthetic_pdf(tmp_path):
     by_kind_subject = {(e.kind, e.subject) for e in events}
     assert ("block", "Chirurgia") in by_kind_subject
     assert ("block", "Ginekologia") in by_kind_subject
-    assert all(e.group in ("8",) or e.kind == "lecture" for e in events)
+    assert events
     blocks = [e for e in events if e.kind == "block"]
     assert {e.start.date().isoformat() for e in blocks} == {
         d.isoformat() for d in WEEKS.dates_for("five_day", 1)
@@ -166,7 +165,6 @@ def test_neurology_real_shape(tmp_path):
     assert events[0].location == "NSSU1"
     assert events[0].kind == "seminar"
     assert events[0].start == datetime(2026, 10, 2, 8, 30, tzinfo=WARSAW)
-    assert events[0].group == "8B"
     assert parse_neurology_workbook(str(path), entry, "9Z") == []
 
 
@@ -298,7 +296,6 @@ def test_chirurgia_pdf_real_shape(tmp_path):
     }
     events = parse_chirurgia_tables(rows, entry, "8B")
     assert len(events) == 2
-    assert events[0].group == "8"
 
 
 def test_chirurgia_bare_dean_coverage():
@@ -310,7 +307,6 @@ def test_chirurgia_bare_dean_coverage():
     events = parse_chirurgia_tables(rows, entry, "8B")
     assert len(events) == 1
     assert events[0].title == "Appendectomy block"
-    assert events[0].group == "8"
 
 
 def _oku_doc(path):
@@ -345,23 +341,19 @@ def test_okulistyka_real_shape(tmp_path):
     path = tmp_path / "oku.docx"
     _oku_doc(path)
     rotations = parse_okulistyka_document(str(path), entry, "8")
-    kinds = {(e.kind, e.group) for e in rotations}
-    assert ("rotation", "8B") in kinds
-    assert ("rotation", "8A") in kinds
-    assert ("clinical", "8") in kinds
+    rotation_titles = {e.title for e in rotations if e.kind == "rotation"}
+    assert any("B" in title for title in rotation_titles)
+    assert any("A" in title for title in rotation_titles)
+    assert {e.kind for e in rotations} == {"rotation", "seminar", "clinical"}
     scoped = parse_okulistyka_document(str(path), entry, "8", "8.2")
-    assert {(e.kind, e.group) for e in scoped} == {
-        ("rotation", "8B"),
-        ("seminar", "8B"),
-        ("clinical", "8"),
-    }
+    assert {e.kind for e in scoped} == {"rotation", "seminar", "clinical"}
+    assert all("B" in e.title for e in scoped if e.kind == "rotation")
 
     sem_entry = _entry(kind="okulistyka-seminaria", groups=("8", "9"))
     sem_path = tmp_path / "sem.docx"
     _oku_sem_doc(sem_path)
     seminars = parse_okulistyka_seminaria(str(sem_path), sem_entry, "8")
     assert len(seminars) == 1
-    assert seminars[0].group == "8"
     assert seminars[0].start == datetime(2026, 10, 2, 8, 30, tzinfo=WARSAW)
 
 
@@ -382,15 +374,13 @@ def test_cutoff_filters_ended_events():
     assert parse_source_file("unused", entry, WEEKS, "8", None, late, tables=rows) == []
 
 
-def _placeholder(start_h: int, group: str = "8B") -> Event:
+def _placeholder(start_h: int) -> Event:
     day = date(2026, 12, 2)
     return Event(
         provider="cmuj",
         title="Matrix block",
         start=datetime(day.year, day.month, day.day, start_h, 0, tzinfo=WARSAW),
         end=datetime(day.year, day.month, day.day, start_h + 2, 0, tzinfo=WARSAW),
-        group=group,
-        year="IV",
         subject="Neurologia",
         kind="block",
         source=SourceLocator(url="https://example.test/matrix.pdf"),
@@ -405,8 +395,6 @@ def test_overlap_suppression_half_open():
         title="Detail",
         start=datetime(2026, 12, 2, 10, 0, tzinfo=WARSAW),
         end=datetime(2026, 12, 2, 12, 0, tzinfo=WARSAW),
-        group="8B",
-        year="IV",
         subject="Neurologia",
         kind="exercise",
         source=SourceLocator(url="https://example.test/detail.xlsx"),
@@ -414,7 +402,7 @@ def test_overlap_suppression_half_open():
     assert suppress_placeholders([placeholder], [detail]) == [placeholder]
     overlapping = _placeholder(9)
     assert suppress_placeholders([overlapping], [detail]) == []
-    other_group = _placeholder(9, group="8C")
-    assert suppress_placeholders([other_group], [detail]) == [other_group]
+    overlapping_detail = _placeholder(9)
+    assert suppress_placeholders([overlapping_detail], [detail]) == []
     touching = _placeholder(12)
     assert suppress_placeholders([touching], [detail]) == [touching]

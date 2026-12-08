@@ -21,7 +21,6 @@ def _event(
     start="08:30",
     end="10:00",
     provider="cmuj",
-    group="8B",
 ):
     from schedule_types import Event, SourceLocator
 
@@ -35,8 +34,6 @@ def _event(
         title=title,
         start=moment(start),
         end=moment(end),
-        group=group,
-        year="IV",
         subject="Neurologia",
         kind="seminar",
         source=SourceLocator(url="https://example.test/x"),
@@ -106,7 +103,6 @@ def _catalog_entry(
         url="https://example.test/file.xlsx",
         kind=kind,
         academic_year=academic,
-        year="IV",
         subject="Neurologia",
         current=True,
         groups=groups,
@@ -206,10 +202,10 @@ def test_past_failure_warns_and_narrows_prune(tmp_path, caplog):
 
     calendar_id = service.calendars["CMUJ"]
     stale_covered = to_resource(
-        _event(title="Stale", day="2026-12-02", start="14:00", end="15:30", group="8B")
+        _event(title="Stale", day="2026-12-02", start="14:00", end="15:30")
     )
     stale_covered["id"] = "ev-stale"
-    stale_outside = to_resource(_event(title="Past", day="2026-11-21", group="8B"))
+    stale_outside = to_resource(_event(title="Past", day="2026-11-21"))
     stale_outside["id"] = "ev-past"
     service.events[calendar_id].extend([stale_covered, stale_outside])
     service.writes = 0

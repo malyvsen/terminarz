@@ -35,8 +35,6 @@ class Event:
     title: str
     start: datetime
     end: datetime
-    group: str
-    year: str
     subject: str
     kind: str
     source: SourceLocator
@@ -44,7 +42,7 @@ class Event:
     description: str = ""
 
     def __post_init__(self) -> None:
-        for field_name in ("provider", "title", "group", "year", "subject", "kind"):
+        for field_name in ("provider", "title", "subject", "kind"):
             value = getattr(self, field_name)
             if not isinstance(value, str) or not value.strip():
                 raise ValueError(f"{field_name} must be a non-empty string")
@@ -60,11 +58,11 @@ def _hash_truncated(parts: list[str], length: int) -> str:
 
 
 def stable_id(event: Event) -> str:
-    """Identity over provider + date + start + end + subject + kind + group.
+    """Identity over provider + date + start + end + subject + kind.
 
-    Display fields (title, location, description) and grouping metadata
-    (year, source locator) never affect identity, so room or teacher edits
-    keep the same event while time moves force delete plus insert.
+    Display fields (title, location, description) and source locator never
+    affect identity, so room or teacher edits keep the same event while
+    time moves force delete plus insert.
     """
 
     day = to_warsaw(event.start).date().isoformat()
@@ -76,14 +74,13 @@ def stable_id(event: Event) -> str:
             event.end.isoformat(),
             event.subject,
             event.kind,
-            event.group,
         ],
         STABLE_ID_LENGTH,
     )
 
 
 def content_hash(event: Event) -> str:
-    """Content fingerprint over title + times + display + grouping fields."""
+    """Content fingerprint over title + times + display + subject."""
 
     return _hash_truncated(
         [
@@ -92,8 +89,6 @@ def content_hash(event: Event) -> str:
             event.end.isoformat(),
             event.location,
             event.description,
-            event.group,
-            event.year,
             event.subject,
         ],
         CONTENT_HASH_LENGTH,

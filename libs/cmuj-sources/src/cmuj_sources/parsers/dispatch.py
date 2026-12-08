@@ -25,9 +25,7 @@ def suppress_placeholders(
     kept: list[Event] = []
     for placeholder in placeholders:
         overlapped = any(
-            detail.start < placeholder.end
-            and placeholder.start < detail.end
-            and detail.group == placeholder.group
+            detail.start < placeholder.end and placeholder.start < detail.end
             for detail in details
         )
         if not overlapped:

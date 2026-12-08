@@ -133,8 +133,6 @@ def parse_chirurgia_tables(
                 title=f"{subject} block",
                 start=start,
                 end=end,
-                group=wanted,
-                year=entry.year or "IV",
                 subject=subject_default,
                 kind="block",
                 source=SourceLocator(url=entry.url, table="chirurgia", row=index),

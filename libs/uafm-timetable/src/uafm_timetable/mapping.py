@@ -1,7 +1,6 @@
 """Mapping from parsed UAFM rows to canonical events."""
 
 import logging
-import re
 from datetime import datetime
 
 from schedule_types import Event, SourceLocator
@@ -11,14 +10,7 @@ from .tables import UafmRow
 
 logger = logging.getLogger(__name__)
 
-ACADEMIC_YEAR_RE = re.compile(r"(\d{4}/\d{4})")
-
 __all__ = ["rows_to_events"]
-
-
-def _academic_year(tracks: str) -> str:
-    match = ACADEMIC_YEAR_RE.search(tracks)
-    return match.group(1) if match else "UAFM"
 
 
 def _moment(day, clock: str) -> datetime:
@@ -40,14 +32,10 @@ def rows_to_events(
         description_lines: list[str] = []
         if item.form:
             description_lines.append(f"Form: {item.form}")
-        if item.groups:
-            description_lines.append(f"Groups: {item.groups}")
         if item.lecturer:
             description_lines.append(f"Lecturer: {item.lecturer}")
         if item.credit_form:
             description_lines.append(f"Credit: {item.credit_form}")
-        if item.tracks:
-            description_lines.append(f"Tracks: {item.tracks}")
         if item.notes:
             description_lines.append(f"Notes: {item.notes}")
         events.append(
@@ -56,8 +44,6 @@ def rows_to_events(
                 title=item.subject,
                 start=start,
                 end=end,
-                group=item.groups or "UAFM",
-                year=_academic_year(item.tracks),
                 subject=item.subject,
                 kind=item.form or "class",
                 source=SourceLocator(

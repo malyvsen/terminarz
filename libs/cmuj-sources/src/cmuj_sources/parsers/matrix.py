@@ -393,8 +393,6 @@ def _morning_blocks(
                             title=subject,
                             start=_moment(day, BLOCK_START),
                             end=_moment(day, BLOCK_END),
-                            group=label,
-                            year=entry.year or "IV",
                             subject=subject,
                             kind="block",
                             source=SourceLocator(
@@ -461,8 +459,6 @@ def _session_tables(page, entry, weeks, wanted, dean, colors, abbrevs) -> list[E
                                 title=subject,
                                 start=_moment(day, SESSION_START),
                                 end=_moment(day, SESSION_END),
-                                group=label,
-                                year=entry.year or "IV",
                                 subject=subject,
                                 kind="session",
                                 source=SourceLocator(
@@ -512,8 +508,6 @@ def _lecture_tables(page, entry, weeks, wanted) -> list[Event]:
                             title=abbrev,
                             start=_moment(day, LECTURE_START),
                             end=_moment(day, LECTURE_END),
-                            group=wanted,
-                            year=entry.year or "IV",
                             subject=abbrev,
                             kind="lecture",
                             source=SourceLocator(

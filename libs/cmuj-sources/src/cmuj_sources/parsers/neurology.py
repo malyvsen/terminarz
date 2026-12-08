@@ -148,8 +148,6 @@ def parse_neurology_workbook(
                 else f"{subject}{topic}",
                 start=start,
                 end=end,
-                group=str(student_group),
-                year=entry.year or "IV",
                 subject=subject,
                 kind=kind,
                 source=SourceLocator(

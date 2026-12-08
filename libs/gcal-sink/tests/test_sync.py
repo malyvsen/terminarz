@@ -96,7 +96,6 @@ def make_event(
     start=datetime(2026, 12, 2, 8, 30, tzinfo=WARSAW),
     end=datetime(2026, 12, 2, 10, 0, tzinfo=WARSAW),
     provider="cmuj",
-    group="8B",
     **overrides,
 ) -> Event:
     base = {
@@ -104,8 +103,6 @@ def make_event(
         "title": title,
         "start": start,
         "end": end,
-        "group": group,
-        "year": "IV",
         "subject": "Neurologia",
         "kind": "seminar",
         "source": SourceLocator(url="https://example.test/neuro.xlsx"),
@@ -140,7 +137,7 @@ def sync(
 
 def test_insert_then_unchanged():
     service = FakeCalendarService()
-    wanted = [make_event(), make_event(title="Second", group="8C")]
+    wanted = [make_event(), make_event(title="Second", subject="Chirurgia")]
     first = sync(service, wanted)
     assert (first.inserted, first.updated, first.deleted) == (2, 0, 0)
     second = sync(service, wanted)
@@ -189,7 +186,7 @@ def test_reupload_identity_migrates_without_duplication():
 
 def test_upsert_never_deletes_without_prune():
     service = FakeCalendarService()
-    both = [make_event(), make_event(title="Second", group="8C")]
+    both = [make_event(), make_event(title="Second", subject="Chirurgia")]
     sync(service, both)
     result = sync(service, [both[0]], prune=False)
     assert result.deleted == 0
@@ -202,7 +199,7 @@ def test_profile_scoping():
     service = FakeCalendarService()
     sync(
         service,
-        [make_event(provider="uafm", group="1")],
+        [make_event(provider="uafm")],
         provider="uafm",
         calendar="UAFM",
     )

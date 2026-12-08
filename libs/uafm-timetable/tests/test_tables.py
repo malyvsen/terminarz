@@ -155,6 +155,4 @@ def test_mapping_preserves_fields():
     assert event.start.isoformat() == "2026-10-19T18:50:00+02:00"
     assert event.end.isoformat() == "2026-10-19T20:25:00+02:00"
     assert "Lucjan" in event.description
-    assert "Aktorstwo" in event.description
-    assert event.group != ""
     assert event.subject == "Wiedza o teatrze"

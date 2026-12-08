@@ -132,8 +132,6 @@ def parse_okulistyka_document(
                             title=f"{subject} rotation {sub_letter}: {station}",
                             start=start,
                             end=end,
-                            group=f"{dean}{sub_letter}",
-                            year=entry.year or "IV",
                             subject=subject,
                             kind="rotation",
                             source=SourceLocator(
@@ -160,8 +158,6 @@ def parse_okulistyka_document(
                             title=f"{subject} seminar: {' '.join(lines)}",
                             start=start,
                             end=end,
-                            group=f"{dean}{sub_letter}",
-                            year=entry.year or "IV",
                             subject=subject,
                             kind="seminar",
                             source=SourceLocator(
@@ -180,8 +176,6 @@ def parse_okulistyka_document(
                             title=" ".join(" ".join(lines).split()),
                             start=start,
                             end=end,
-                            group=dean,
-                            year=entry.year or "IV",
                             subject=subject,
                             kind="clinical",
                             source=SourceLocator(
@@ -248,8 +242,6 @@ def parse_okulistyka_seminaria(
                     else f"{subject} seminar",
                     start=start,
                     end=end,
-                    group=dean,
-                    year=entry.year or "IV",
                     subject=subject,
                     kind="seminar",
                     source=SourceLocator(

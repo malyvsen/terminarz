@@ -11,8 +11,6 @@ def make_event(**overrides):
         "title": "Neurologia seminar",
         "start": datetime(2026, 12, 2, 8, 30, tzinfo=WARSAW),
         "end": datetime(2026, 12, 2, 10, 0, tzinfo=WARSAW),
-        "group": "8B",
-        "year": "IV",
         "subject": "Neurologia",
         "kind": "seminar",
         "source": SourceLocator(url="https://example.test/neuro.xlsx"),
@@ -24,7 +22,7 @@ def make_event(**overrides):
 
 
 def test_empty_fields_rejected():
-    for field in ("provider", "title", "group", "year", "subject", "kind"):
+    for field in ("provider", "title", "subject", "kind"):
         with pytest.raises(ValueError):
             make_event(**{field: "  "})
 
