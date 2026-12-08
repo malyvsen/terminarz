@@ -396,10 +396,13 @@ def test_dry_run_insert_logs_would_insert(caplog):
     assert (result.inserted, result.updated, result.deleted) == (1, 0, 0)
     assert (service.inserts, service.patches, service.deletes) == (0, 0, 0)
     messages = logged(caplog)
+    assert all(
+        "+01:00" not in message and "+02:00" not in message for message in messages
+    )
     assert any(
         "Would insert on" in message
         and event.title in message
-        and event.start.strftime("%Y-%m-%d %H:%M") in message
+        and "2026-12-02 08:30" in message
         for message in messages
     )
     assert not any(message.startswith("Insert ") for message in messages)
@@ -416,10 +419,13 @@ def test_dry_run_patch_logs_would_patch(caplog):
     assert (result.inserted, result.updated, result.deleted) == (0, 1, 0)
     assert (service.inserts, service.patches, service.deletes) == before
     messages = logged(caplog)
+    assert all(
+        "+01:00" not in message and "+02:00" not in message for message in messages
+    )
     assert any(
         "Would patch on" in message
         and changed.title in message
-        and changed.start.strftime("%Y-%m-%d %H:%M") in message
+        and "2026-12-02 08:30" in message
         for message in messages
     )
 
@@ -435,10 +441,13 @@ def test_dry_run_delete_logs_would_delete(caplog):
     assert (result.inserted, result.updated, result.deleted) == (0, 0, 1)
     assert service.deletes == deletes_before
     messages = logged(caplog)
+    assert all(
+        "+01:00" not in message and "+02:00" not in message for message in messages
+    )
     assert any(
         "Would delete on" in message
         and event.title in message
-        and event.start.strftime("%Y-%m-%d %H:%M") in message
+        and "2026-12-02 08:30" in message
         for message in messages
     )
 
@@ -449,10 +458,13 @@ def test_real_run_logs_human_readable_events(caplog):
     with caplog.at_level(logging.INFO):
         sync(service, [event])
     messages = logged(caplog)
+    assert all(
+        "+01:00" not in message and "+02:00" not in message for message in messages
+    )
     assert any(
         "Inserted on" in message
         and event.title in message
-        and event.start.strftime("%Y-%m-%d %H:%M") in message
+        and "2026-12-02 08:30" in message
         for message in messages
     )
 
@@ -461,10 +473,13 @@ def test_real_run_logs_human_readable_events(caplog):
         caplog.clear()
         sync(service, [changed])
     messages = logged(caplog)
+    assert all(
+        "+01:00" not in message and "+02:00" not in message for message in messages
+    )
     assert any(
         "Patched on" in message
         and changed.title in message
-        and changed.start.strftime("%Y-%m-%d %H:%M") in message
+        and "2026-12-02 08:30" in message
         for message in messages
     )
 
@@ -472,9 +487,12 @@ def test_real_run_logs_human_readable_events(caplog):
         caplog.clear()
         sync(service, [])
     messages = logged(caplog)
+    assert all(
+        "+01:00" not in message and "+02:00" not in message for message in messages
+    )
     assert any(
         "Deleted on" in message
         and event.title in message
-        and event.start.strftime("%Y-%m-%d %H:%M") in message
+        and "2026-12-02 08:30" in message
         for message in messages
     )
