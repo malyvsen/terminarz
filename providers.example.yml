@@ -4,6 +4,22 @@ uafm:
   password: ""
   otp_device: "terminarz"
   totp_secret: ""
+  # Manual corrections applied after collection, before the calendar sync.
+  # Each entry either adds a missing event or adjusts/drops collected ones.
+  overrides:
+    # One-off extra event the sources miss.
+    - add:
+        date: 2026-12-15
+        start: "12:30"
+        end: "14:00"
+        subject: Emisja głosu
+    # Weekly move: every emisja głosu on/after this date starts at 15:00.
+    - match:
+        subject: emisja głosu
+        from: 2026-12-07
+      set:
+        start: "15:00"
+        end: "17:25"
 
 cmuj:
   calendar: CMUJ
@@ -12,5 +28,7 @@ cmuj:
 
 uj_open:
   calendar: Otwarte wykłady UJ
-  center: [50.06143, 19.93658]
+  center:
+    - 50.06143
+    - 19.93658
   radius_km: 2.0
