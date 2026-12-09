@@ -98,6 +98,44 @@ POLLUTED = """
 """
 
 
+CYCLE = """
+<h2 class="page-sub-heading__title">Bli&#380;ej Nauki</h2>
+<div class="event-section">
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Data:</span>
+    <span class="event-section__list-content">06.10.2026 - 15.12.2026</span>
+  </div>
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Czas rozpocz&#281;cia:</span>
+    <span class="event-section__list-content">18.00</span>
+  </div>
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Miejsce:</span>
+    <span class="event-section__list-content">Wydzia&#322; Fizyki</span>
+  </div>
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Witryna internetowa wydarzenia:</span>
+    <span class="event-section__list-content">https://blizejnauki.fais.uj.edu.pl</span>
+  </div>
+</div>
+<div class="article__content">
+  <p>Cykl wyk&#322;ad&#243;w popularnonaukowych.</p>
+</div>
+</article>
+"""
+
+PROGRAM_PAGE = """
+<html><head><style>.meeting { color: red; }</style></head><body>
+<h1>Bliżej Nauki: program</h1>
+<ul>
+  <li>9 grudnia 2026, godz. 18:00</li>
+  <li>11 grudnia 2026, godz. 18:00</li>
+</ul>
+<p>Ostatnie spotkanie: 18 grudnia 2026.</p>
+</body></html>
+"""
+
+
 def _raw(**overrides: object) -> RawEvent:
     base = RawEvent(
         article_id="1",
@@ -192,44 +230,6 @@ def test_collect_uses_fake_judge_and_sweeps_weekly(tmp_path):
     assert seen_days == [date(2026, 12, 8), date(2026, 12, 15), date(2026, 12, 22)]
     assert len(events) == 1
     assert events[0].start.isoformat() == "2026-12-09T16:00:00+01:00"
-
-
-CYCLE = """
-<h2 class="page-sub-heading__title">Bli&#380;ej Nauki</h2>
-<div class="event-section">
-  <div class="event-section__list-item">
-    <span class="event-section__list-title">Data:</span>
-    <span class="event-section__list-content">06.10.2026 - 15.12.2026</span>
-  </div>
-  <div class="event-section__list-item">
-    <span class="event-section__list-title">Czas rozpocz&#281;cia:</span>
-    <span class="event-section__list-content">18.00</span>
-  </div>
-  <div class="event-section__list-item">
-    <span class="event-section__list-title">Miejsce:</span>
-    <span class="event-section__list-content">Wydzia&#322; Fizyki</span>
-  </div>
-  <div class="event-section__list-item">
-    <span class="event-section__list-title">Witryna internetowa wydarzenia:</span>
-    <span class="event-section__list-content">https://blizejnauki.fais.uj.edu.pl</span>
-  </div>
-</div>
-<div class="article__content">
-  <p>Cykl wyk&#322;ad&#243;w popularnonaukowych.</p>
-</div>
-</article>
-"""
-
-PROGRAM_PAGE = """
-<html><head><style>.meeting { color: red; }</style></head><body>
-<h1>Bliżej Nauki: program</h1>
-<ul>
-  <li>9 grudnia 2026, godz. 18:00</li>
-  <li>11 grudnia 2026, godz. 18:00</li>
-</ul>
-<p>Ostatnie spotkanie: 18 grudnia 2026.</p>
-</body></html>
-"""
 
 
 def _cycle_program(raw: RawEvent, page_text: str) -> ProgramJudgment:

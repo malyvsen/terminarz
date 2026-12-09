@@ -29,6 +29,7 @@ __all__ = [
     "fetch_detail_html",
     "fetch_listing_html",
     "fetch_program_html",
+    "is_program_candidate",
     "listing_url",
     "parse_detail",
     "program_url",
@@ -111,6 +112,15 @@ def program_url(raw: RawEvent) -> str | None:
     return None
 
 
+def is_program_candidate(raw: RawEvent) -> bool:
+    """Multi-day articles with a start time and a linked http(s) program page."""
+    return (
+        raw.date_start != raw.date_end
+        and raw.start_clock is not None
+        and program_url(raw) is not None
+    )
+
+
 def extract_article_ids(html: str) -> set[str]:
     found: set[str] = set()
     for href in _HREF_RE.findall(html):
@@ -128,6 +138,10 @@ def _clean(value: str) -> str:
 
 def clean_page_text(html: str) -> str:
     """Program page HTML as plain text, without scripts or styles."""
+    return _plain_text(html)
+
+
+def _plain_text(html: str) -> str:
     text = _SCRIPT_STYLE_RE.sub("", html)
     text = text.replace("</p>", "\n").replace("<br", "\n<br")
     text = _TAG_RE.sub("", text)
@@ -140,19 +154,11 @@ def _body_text(html: str) -> str:
     # Anchor to the real content div: a bare "article__content" substring
     # first matches a <style> CSS selector far above the actual article body.
     match = _BODY_DIV_RE.search(html)
-    if match is not None:
-        segment = html[match.end() :]
-    else:
-        start = html.find("article__content")
-        segment = html[start:] if start >= 0 else html
+    segment = html[match.end() :] if match is not None else html
     end = segment.find("</article>")
     if end >= 0:
         segment = segment[:end]
-    text = segment.replace("</p>", "\n").replace("<br", "\n<br")
-    text = _TAG_RE.sub("", text)
-    text = html_module.unescape(text)
-    lines = [re.sub(r"\s+", " ", line).strip() for line in text.split("\n")]
-    return "\n".join(line for line in lines if line)
+    return _plain_text(segment)
 
 
 def _parse_date_range(raw: str, article_id: str) -> tuple[Date, Date]:

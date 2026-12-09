@@ -308,13 +308,13 @@ def test_unknown_keys_fail_fast(tmp_path):
         load_providers(tmp_path)
 
 
-def test_top_level_unknown_key_fails_fast(tmp_path):
+def test_override_unknown_key_fails_fast(tmp_path):
     _write_providers(tmp_path, _uafm_header() + "  overrides:\n    - bogus: 1\n")
     with pytest.raises(ValueError, match=r"uafm.*overrides\[0\].*unknown key"):
         load_providers(tmp_path)
 
 
-def test_selector_less_match_fails_fast(tmp_path):
+def test_empty_match_fails_fast(tmp_path):
     _write_providers(tmp_path, _uafm_header() + "  overrides:\n    - match: {}\n")
     with pytest.raises(
         ValueError, match=r"uafm.*overrides\[0\].*at least one selector"

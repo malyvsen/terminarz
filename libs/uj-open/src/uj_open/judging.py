@@ -1,8 +1,9 @@
-"""Local-LLM judgment of admission and recurrence, isolated from the rest.
+"""Local-LLM judgment of admission, recurrence, and program meetings.
 
-The LLM-facing `Judgment` type lives next to the judging call and is
-converted to `Event`s at the edge. Code types (dates, datetimes) are
-derived from the LLM's Polish weekday names and `HH:MM` strings.
+The LLM-facing `Judgment` and `ProgramJudgment` types live next to the
+judging calls and are converted to `Event`s at the edge. Code types (dates,
+datetimes) are derived from the LLM's Polish weekday names, `day`/`month`/`year`
+numbers, and `HH:MM` strings.
 """
 
 import hashlib
@@ -20,7 +21,7 @@ from ollama import DEFAULT_HOST, complete_json, ensure_server
 from schedule_types import Event
 
 from .mapping import DEFAULT_MAX_DURATION_HOURS, event_from_raw
-from .scraping import RawEvent, program_url
+from .scraping import RawEvent
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +30,7 @@ __all__ = [
     "JUDGMENT_CACHE_FILENAME",
     "MAX_PROGRAM_MEETINGS",
     "PAGE_BUDGET_CHARS",
+    "PROMPT_BUDGET_CHARS",
     "Judge",
     "Judgment",
     "ProgramJudge",
@@ -39,7 +41,6 @@ __all__ = [
     "build_prompt",
     "events_for_judged",
     "events_for_program",
-    "is_program_candidate",
     "judge_program_with_llm",
     "judge_with_llm",
     "load_cache",
@@ -105,14 +106,16 @@ Judge = Callable[[RawEvent], Judgment]
 ProgramJudge = Callable[[RawEvent, str], ProgramJudgment]
 
 
-def _parse_clock(text: str, where: str) -> Time:
-    match = _CLOCK_RE.fullmatch(text.strip())
+def _parse_hhmm(value: object, where: str) -> Time:
+    if not isinstance(value, str):
+        raise ValueError(f"Bad clock {value!r} in {where}")
+    match = _CLOCK_RE.fullmatch(value.strip())
     if match is None:
-        raise ValueError(f"Bad weekly clock {text!r} in {where}")
+        raise ValueError(f"Bad clock {value!r} in {where}")
     try:
         return Time(int(match.group(1)), int(match.group(2)))
     except ValueError:
-        raise ValueError(f"Bad weekly clock {text!r} in {where}") from None
+        raise ValueError(f"Bad clock {value!r} in {where}") from None
 
 
 def parse_judgment(data: dict) -> Judgment:
@@ -137,8 +140,8 @@ def parse_judgment(data: dict) -> Judgment:
         end = recurrence.get("end")
         if not isinstance(start, str) or not isinstance(end, str):
             raise ValueError(f"Bad weekly times {start!r}/{end!r}")
-        start_clock = _parse_clock(start, "recurrence")
-        end_clock = _parse_clock(end, "recurrence")
+        start_clock = _parse_hhmm(start, "recurrence")
+        end_clock = _parse_hhmm(end, "recurrence")
         if end_clock <= start_clock:
             raise ValueError(f"Weekly end {end!r} not after start {start!r}")
         weekly = WeeklyRecurrence(weekday=weekday, start=start, end=end)
@@ -178,9 +181,9 @@ def _parse_program_meeting(item: object, index: int) -> ProgramMeeting:
     except ValueError:
         raise ValueError(f"Bad {where} date {day:02d}.{month:02d}.{year}") from None
     start = item.get("start")
-    start_clock = _parse_program_clock(start, where) if start is not None else None
+    start_clock = _parse_hhmm(start, where) if start is not None else None
     end = item.get("end")
-    end_clock = _parse_program_clock(end, where) if end is not None else None
+    end_clock = _parse_hhmm(end, where) if end is not None else None
     if start_clock is not None and end_clock is not None and end_clock <= start_clock:
         raise ValueError(f"Bad {where}: end {end!r} not after start {start!r}")
     title = item.get("title")
@@ -200,18 +203,6 @@ def _parse_program_int(value: object, key: str, where: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"Bad {where} {key} {value!r}")
     return value
-
-
-def _parse_program_clock(value: object, where: str) -> Time:
-    if not isinstance(value, str):
-        raise ValueError(f"Bad {where} clock {value!r}")
-    match = _CLOCK_RE.fullmatch(value.strip())
-    if match is None:
-        raise ValueError(f"Bad {where} clock {value!r}")
-    try:
-        return Time(int(match.group(1)), int(match.group(2)))
-    except ValueError:
-        raise ValueError(f"Bad {where} clock {value!r}") from None
 
 
 def build_prompt(raw: RawEvent) -> str:
@@ -411,6 +402,13 @@ def _program_cache_key(article_id: str, page_text: str) -> str:
     return f"{article_id}:program:{digest}"
 
 
+def _paid_skipped(raw: RawEvent, judgment: Judgment, skip_paid: bool) -> bool:
+    if skip_paid and judgment.admission == "paid":
+        logger.info("Skipping paid UJ article %s", raw.article_id)
+        return True
+    return False
+
+
 def events_for_judged(
     raw: RawEvent,
     judgment: Judgment,
@@ -419,8 +417,7 @@ def events_for_judged(
     max_duration_hours: float = DEFAULT_MAX_DURATION_HOURS,
     skip_paid: bool = True,
 ) -> list[Event]:
-    if skip_paid and judgment.admission == "paid":
-        logger.info("Skipping paid UJ article %s", raw.article_id)
+    if _paid_skipped(raw, judgment, skip_paid):
         return []
     if judgment.recurrence is not None:
         return _expand_weekly(
@@ -434,15 +431,6 @@ def events_for_judged(
     return [_enriched(event, judgment)] if event is not None else []
 
 
-def is_program_candidate(raw: RawEvent) -> bool:
-    """Multi-day articles with a start time and a linked http(s) program page."""
-    return (
-        raw.date_start != raw.date_end
-        and raw.start_clock is not None
-        and program_url(raw) is not None
-    )
-
-
 def events_for_program(
     raw: RawEvent,
     program: ProgramJudgment,
@@ -452,8 +440,7 @@ def events_for_program(
     max_duration_hours: float = DEFAULT_MAX_DURATION_HOURS,
     skip_paid: bool = True,
 ) -> list[Event]:
-    if skip_paid and judgment.admission == "paid":
-        logger.info("Skipping paid UJ article %s", raw.article_id)
+    if _paid_skipped(raw, judgment, skip_paid):
         return []
     if program.note:
         logger.info("Program note for UJ article %s: %s", raw.article_id, program.note)
@@ -492,13 +479,13 @@ def _expand_program(
         if day < window_start or day > window_end:
             continue
         start_clock = (
-            _parse_program_clock(meeting.start, "program meeting")
+            _parse_hhmm(meeting.start, "program meeting")
             if meeting.start is not None
             else raw.start_clock
         )
         assert start_clock is not None
         end_clock = (
-            _parse_program_clock(meeting.end, "program meeting")
+            _parse_hhmm(meeting.end, "program meeting")
             if meeting.end is not None
             else None
         )
@@ -550,8 +537,8 @@ def _expand_weekly(
     recurrence = judgment.recurrence
     assert recurrence is not None
     target = _WEEKDAYS[recurrence.weekday]
-    start_clock = _parse_clock(recurrence.start, f"UJ article {raw.article_id}")
-    end_clock = _parse_clock(recurrence.end, f"UJ article {raw.article_id}")
+    start_clock = _parse_hhmm(recurrence.start, f"UJ article {raw.article_id}")
+    end_clock = _parse_hhmm(recurrence.end, f"UJ article {raw.article_id}")
     events: list[Event] = []
     day = window_start
     while day.weekday() != target:

@@ -6,6 +6,7 @@ import pytest
 from uj_open import (
     MAX_PROGRAM_MEETINGS,
     PAGE_BUDGET_CHARS,
+    PROMPT_BUDGET_CHARS,
     Judgment,
     ProgramJudgment,
     ProgramMeeting,
@@ -68,6 +69,7 @@ START = date(2026, 12, 8)
 END = date(2026, 12, 22)
 
 
+# Program meetings read off the linked program page.
 def _cycle(article_id: str = "1") -> RawEvent:
     return _raw(
         article_id,
@@ -298,6 +300,7 @@ def test_program_budget_overflow_fails_fast():
         )
 
 
+# Admission and weekly recurrence.
 def test_paid_judgment_with_quote():
     judgment = parse_judgment(PAID)
     assert judgment.admission == "paid"
@@ -357,7 +360,8 @@ def test_prompt_carries_full_text_only():
     assert "Pełna treść ogłoszenia o wykładzie." in prompt
     assert "Tytuł wydarzenia" in prompt
     long_raw = _raw(description="x" * 20000)
-    assert len(build_prompt(long_raw)) <= 6000 + 1500
+    overhead = len(build_prompt(_raw(description="")))
+    assert len(build_prompt(long_raw)) <= overhead + PROMPT_BUDGET_CHARS
 
 
 def test_prompt_pins_structured_fields():

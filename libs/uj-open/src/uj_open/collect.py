@@ -1,4 +1,8 @@
-"""Weekly listing sweep plus judged mapping into `Event`s."""
+"""Weekly listing sweep plus judged mapping into `Event`s.
+
+Multi-day articles with a linked program page materialize one occurrence per
+meeting date the LLM reads off that page.
+"""
 
 import logging
 from datetime import date as Date
@@ -11,11 +15,11 @@ from .judging import (
     DEFAULT_MODEL,
     JUDGMENT_CACHE_FILENAME,
     Judge,
+    Judgment,
     ProgramJudge,
     ProgramJudgment,
     events_for_judged,
     events_for_program,
-    is_program_candidate,
     load_cache,
     resolve_judgment,
     resolve_program_judgment,
@@ -33,6 +37,7 @@ from .scraping import (
     fetch_detail_html,
     fetch_listing_html,
     fetch_program_html,
+    is_program_candidate,
     parse_detail,
     program_url,
 )
@@ -67,10 +72,11 @@ def collect_uj_open(
         program = _resolve_program(
             raw,
             cache,
+            judgment,
+            skip_paid,
             do_program,
             program_judge,
             model,
-            skip_program=skip_paid and judgment.admission == "paid",
         )
         if program is None:
             events.extend(
@@ -93,12 +99,13 @@ def collect_uj_open(
 def _resolve_program(
     raw: RawEvent,
     cache: dict[str, dict],
+    judgment: Judgment,
+    skip_paid: bool,
     fetch_program: ProgramFetcher,
     program_judge: ProgramJudge | None,
     model: str,
-    skip_program: bool,
 ) -> ProgramJudgment | None:
-    if skip_program or not is_program_candidate(raw):
+    if (skip_paid and judgment.admission == "paid") or not is_program_candidate(raw):
         return None
     url = program_url(raw)
     assert url is not None

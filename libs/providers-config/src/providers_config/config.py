@@ -369,7 +369,9 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
     unknown_top = set(raw) - set(_KNOWN_PROVIDERS)
     if unknown_top:
         bad = sorted(unknown_top)[0]
-        hint = " (did you mean 'uj-open'?)" if bad == "uj_open" else ""
+        hint = ""
+        if bad.replace("_", "-") in _KNOWN_PROVIDERS:
+            hint = f" (did you mean '{bad.replace('_', '-')}'?)"
         raise ValueError(
             f"Invalid providers file {path}: unknown provider {bad!r}{hint} "
             f"(valid: {', '.join(_KNOWN_PROVIDERS)})"
@@ -379,7 +381,7 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
     if "uafm" in raw and raw["uafm"] is not None:
         section = raw["uafm"]
         if not isinstance(section, dict):
-            raise ValueError("Invalid uafm section: must be a mapping")
+            raise ValueError(f"Invalid uafm section in {path}: must be a mapping")
         _check_section_keys(section, "uafm", _UAFM_FIELDS, path)
         uafm = UafmConfig(
             username=_required_text(section, "username", path),
@@ -392,11 +394,11 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
     if "cmuj" in raw and raw["cmuj"] is not None:
         section = raw["cmuj"]
         if not isinstance(section, dict):
-            raise ValueError("Invalid cmuj section: must be a mapping")
+            raise ValueError(f"Invalid cmuj section in {path}: must be a mapping")
         _check_section_keys(section, "cmuj", _CMUJ_FIELDS, path)
         subgroup = str(section.get("subgroup") or "").strip()
         if not subgroup:
-            raise ValueError("Invalid cmuj section: subgroup is required")
+            raise ValueError(f"Invalid cmuj section in {path}: subgroup is required")
         cmuj = CmujConfig(
             subgroup=subgroup,
             year=str(section.get("year") or "IV"),
@@ -407,7 +409,7 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
     if "uj-open" in raw and raw["uj-open"] is not None:
         section = raw["uj-open"]
         if not isinstance(section, dict):
-            raise ValueError("Invalid uj-open section: must be a mapping")
+            raise ValueError(f"Invalid uj-open section in {path}: must be a mapping")
         _check_section_keys(section, "uj-open", _UJ_OPEN_FIELDS, path)
         uj_open = UjOpenConfig(
             calendar=str(section.get("calendar") or "UJ Otwarty"),
