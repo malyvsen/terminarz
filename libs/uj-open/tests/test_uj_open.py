@@ -63,6 +63,38 @@ TIMELESS = """
 </article>
 """
 
+POLLUTED = """
+<html><head><style>
+.article__content { margin: 0 auto; padding: 1rem; }
+.calendar-nav { display: flex; gap: 1rem; }
+.event-section__list-title { font-weight: bold; }
+</style></head><body>
+<nav class="calendar-nav">Stycze&#324; Luty Marzec</nav>
+<h2 class="page-sub-heading__title">Wyk&#322;ad czysty</h2>
+<div class="event-section">
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Data:</span>
+    <span class="event-section__list-content">09.12.2026</span>
+  </div>
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Czas rozpocz&#281;cia:</span>
+    <span class="event-section__list-content">16.00</span>
+  </div>
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Miejsce:</span>
+    <span class="event-section__list-content">Aula Collegium Novum UJ</span>
+  </div>
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Organizator:</span>
+    <span class="event-section__list-content">Stowarzyszenie Absolwent&#243;w</span>
+  </div>
+</div>
+<div class="article__content">
+  <p>Rzeczywisty opis wyk&#322;adu.</p>
+</div>
+</article>
+"""
+
 
 def _raw(**overrides: object) -> RawEvent:
     base = RawEvent(
@@ -92,6 +124,13 @@ def test_parse_single_day_fields():
     assert raw.venue == "Aula Collegium Novum UJ"
     assert raw.organizer == "Stowarzyszenie Absolwentów"
     assert "Zaproszenie" in raw.description
+
+
+def test_body_text_starts_at_real_content_div():
+    raw = parse_detail("9", detail_url("9"), POLLUTED)
+    assert raw.description == "Rzeczywisty opis wykładu."
+    assert "margin" not in raw.description
+    assert "Styczeń" not in raw.description
 
 
 def test_parse_range_and_colon_clock():

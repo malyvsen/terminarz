@@ -124,6 +124,8 @@ def build_prompt(raw: RawEvent) -> str:
     return (
         "Oceń ogłoszenie z kalendarza Uniwersytetu Jagiellońskiego.\n"
         f"Tytuł: {raw.title}\n"
+        "Dane z kalendarza:\n"
+        f"{_structured_fields(raw)}\n"
         "Tekst ogłoszenia:\n"
         f"{text}\n"
         "Zwróć wyłącznie JSON:\n"
@@ -137,6 +139,8 @@ def build_prompt(raw: RawEvent) -> str:
         '"start": "HH:MM", "end": "HH:MM"}\n'
         "}\n"
         "Zasady:\n"
+        "- Dane z kalendarza (data, godziny, miejsce, organizator) są już "
+        "wyodrębnione powyżej; korzystaj z nich zamiast szukać ich w tekście.\n"
         "- paid tylko gdy tekst wprost podaje opłatę; "
         "free gdy wprost wstęp wolny lub bezpłatny; inaczej unknown.\n"
         "- admission_note to krótki dosłowny cytat uzasadniający ocenę albo null.\n"
@@ -144,6 +148,26 @@ def build_prompt(raw: RawEvent) -> str:
         "termin; wtedy recurrence niesie polską nazwę dnia i godziny HH:MM z tekstu.\n"
         "- Gdy brak cotygodniowego terminu, recurrence ma być null."
     )
+
+
+def _structured_fields(raw: RawEvent) -> str:
+    lines = [f"- Data: {_format_day(raw)}"]
+    if raw.start_clock is not None:
+        lines.append(f"- Czas rozpoczęcia: {raw.start_clock.strftime('%H:%M')}")
+    if raw.end_clock is not None:
+        lines.append(f"- Czas zakończenia: {raw.end_clock.strftime('%H:%M')}")
+    if raw.venue:
+        lines.append(f"- Miejsce: {raw.venue}")
+    if raw.organizer:
+        lines.append(f"- Organizator: {raw.organizer}")
+    return "\n".join(lines)
+
+
+def _format_day(raw: RawEvent) -> str:
+    start = raw.date_start.strftime("%d.%m.%Y")
+    if raw.date_end == raw.date_start:
+        return start
+    return f"{start} - {raw.date_end.strftime('%d.%m.%Y')}"
 
 
 def judge_with_llm(

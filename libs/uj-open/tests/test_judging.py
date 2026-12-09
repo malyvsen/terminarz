@@ -121,6 +121,28 @@ def test_prompt_carries_full_text_only():
     assert len(build_prompt(long_raw)) <= 6000 + 1500
 
 
+def test_prompt_pins_structured_fields():
+    raw = _raw(
+        date_start=date(2026, 12, 10),
+        date_end=date(2026, 12, 11),
+        start_clock=time(16, 0),
+        end_clock=time(18, 0),
+        venue="Aula Collegium Novum UJ",
+        organizer="Stowarzyszenie Absolwentów",
+    )
+    prompt = build_prompt(raw)
+    assert "10.12.2026 - 11.12.2026" in prompt
+    assert "16:00" in prompt
+    assert "18:00" in prompt
+    assert "Aula Collegium Novum UJ" in prompt
+    assert "Stowarzyszenie Absolwentów" in prompt
+
+
+def test_prompt_pins_single_day():
+    prompt = build_prompt(_raw(date_start=date(2026, 12, 9)))
+    assert "09.12.2026" in prompt
+
+
 def test_skip_paid_drops_paid():
     raw = _raw(start_clock=time(16, 0))
     assert events_for_judged(raw, parse_judgment(PAID), START, END) == []

@@ -64,6 +64,7 @@ _FIELD_RE = re.compile(
     re.DOTALL,
 )
 _DATE_RE = re.compile(r"(\d{2})\.(\d{2})\.(\d{4})")
+_BODY_DIV_RE = re.compile(r"<div[^>]*article__content[^>]*>")
 _CLOCK_RE = re.compile(r"(\d{1,2})[.:](\d{2})")
 _TAG_RE = re.compile(r"<[^>]+>")
 
@@ -107,8 +108,14 @@ def _clean(value: str) -> str:
 
 
 def _body_text(html: str) -> str:
-    start = html.find("article__content")
-    segment = html[start:] if start >= 0 else html
+    # Anchor to the real content div: a bare "article__content" substring
+    # first matches a <style> CSS selector far above the actual article body.
+    match = _BODY_DIV_RE.search(html)
+    if match is not None:
+        segment = html[match.end() :]
+    else:
+        start = html.find("article__content")
+        segment = html[start:] if start >= 0 else html
     end = segment.find("</article>")
     if end >= 0:
         segment = segment[:end]
