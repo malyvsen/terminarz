@@ -7,8 +7,12 @@ linking an external program page have that page cleaned for the LLM reader.
 """
 
 import html as html_module
+import http.client
 import logging
 import re
+import socket
+import time
+import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -38,6 +42,17 @@ __all__ = [
 BASE_URL = "https://www.uj.edu.pl"
 _PORTLET = "56_INSTANCE_5De61CKaqzOl"
 _GROUP_ID = "10172"
+
+FETCH_ATTEMPTS = 3
+FETCH_RETRY_DELAYS = (1.0, 2.0)
+
+_TRANSIENT_FETCH_ERRORS = (
+    TimeoutError,
+    socket.timeout,
+    ConnectionError,
+    urllib.error.URLError,
+    http.client.HTTPException,
+)
 
 
 @dataclass(frozen=True)
@@ -86,10 +101,25 @@ def detail_url(article_id: str) -> str:
 
 
 def _fetch(url: str) -> str:
-    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-    with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
-        charset = response.headers.get_content_charset() or "utf-8"
-        return response.read().decode(charset, errors="replace")
+    for attempt in range(1, FETCH_ATTEMPTS + 1):
+        try:
+            request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+                charset = response.headers.get_content_charset() or "utf-8"
+                return response.read().decode(charset, errors="replace")
+        except _TRANSIENT_FETCH_ERRORS as exc:
+            if attempt >= FETCH_ATTEMPTS:
+                raise
+            delay = FETCH_RETRY_DELAYS[min(attempt - 1, len(FETCH_RETRY_DELAYS) - 1)]
+            logger.warning(
+                "Retrying UJ fetch %s (attempt %d/%d failed): %s",
+                url,
+                attempt,
+                FETCH_ATTEMPTS,
+                exc,
+            )
+            time.sleep(delay)
+    raise AssertionError("unreachable")
 
 
 def fetch_listing_html(day: Date) -> str:
