@@ -334,3 +334,18 @@ def test_end_before_start_fails_fast(tmp_path):
     )
     with pytest.raises(ValueError, match=r"uafm.*overrides\[0\].*strictly after"):
         load_providers(tmp_path)
+
+
+def test_uafm_unknown_section_key_fails_fast(tmp_path):
+    _write_providers(tmp_path, _uafm_header() + "  center: Kraków\n")
+    with pytest.raises(ValueError, match=r"uafm.*center"):
+        load_providers(tmp_path)
+
+
+def test_cmuj_unknown_group_fails_fast(tmp_path):
+    _write_providers(
+        tmp_path,
+        "cmuj:\n  subgroup: 8.2\n  group: 1\n",
+    )
+    with pytest.raises(ValueError, match=r"cmuj.*group"):
+        load_providers(tmp_path)

@@ -70,3 +70,19 @@ def test_uj_open_non_mapping_fails_fast(tmp_path):
     _write_providers(tmp_path, "uj-open: []\n")
     with pytest.raises(ValueError, match=r"uj-open.*mapping"):
         load_providers(tmp_path)
+
+
+def test_stale_underscore_key_fails_fast(tmp_path):
+    _write_providers(
+        tmp_path,
+        "uj_open:\n  calendar: Otwarte wykłady UJ\n  center: Kraków\n  radius_km: 10\n",
+    )
+    with pytest.raises(ValueError, match=r"uj_open.*uj-open"):
+        load_providers(tmp_path)
+
+
+@pytest.mark.parametrize("key", ["center", "radius_km", "group"])
+def test_uj_open_unknown_section_key_fails_fast(tmp_path, key):
+    _write_providers(tmp_path, f"uj-open:\n  {key}: 1\n")
+    with pytest.raises(ValueError, match=key):
+        load_providers(tmp_path)
