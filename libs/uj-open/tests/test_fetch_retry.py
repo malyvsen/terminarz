@@ -1,4 +1,5 @@
 import urllib.request
+from collections.abc import Callable
 
 import pytest
 from uj_open import scraping
@@ -17,14 +18,16 @@ class _Response:
     def __enter__(self) -> _Response:
         return self
 
-    def __exit__(self, *exc: object) -> None:
+    def __exit__(self, *args: object) -> None:
         return None
 
     def read(self) -> bytes:
         return self._body
 
 
-def _patch_urlopen(monkeypatch: pytest.MonkeyPatch, behavior) -> dict[str, int]:
+def _patch_urlopen(
+    monkeypatch: pytest.MonkeyPatch, behavior: Callable[[int], bytes | Exception]
+) -> dict[str, int]:
     calls = {"count": 0}
 
     def fake(request: object, timeout: object = None) -> _Response:
@@ -38,11 +41,16 @@ def _patch_urlopen(monkeypatch: pytest.MonkeyPatch, behavior) -> dict[str, int]:
     return calls
 
 
+def _capture_sleeps(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    sleeps: list[float] = []
+    monkeypatch.setattr(scraping.time, "sleep", sleeps.append)
+    return sleeps
+
+
 def test_fetch_retries_transient_then_succeeds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sleeps: list[float] = []
-    monkeypatch.setattr(scraping.time, "sleep", sleeps.append)
+    sleeps = _capture_sleeps(monkeypatch)
     calls = _patch_urlopen(
         monkeypatch,
         lambda n: TimeoutError("timed out") if n == 1 else b"hello",
@@ -56,21 +64,19 @@ def test_fetch_retries_transient_then_succeeds(
 def test_fetch_reraises_after_expected_attempts(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sleeps: list[float] = []
-    monkeypatch.setattr(scraping.time, "sleep", sleeps.append)
+    sleeps = _capture_sleeps(monkeypatch)
     calls = _patch_urlopen(monkeypatch, lambda n: TimeoutError("still timing out"))
 
     with pytest.raises(TimeoutError):
         scraping._fetch("https://example.test/y")
-    assert calls["count"] == scraping.FETCH_ATTEMPTS
-    assert len(sleeps) == scraping.FETCH_ATTEMPTS - 1
+    assert calls["count"] == len(scraping.FETCH_RETRY_DELAYS) + 1
+    assert sleeps == list(scraping.FETCH_RETRY_DELAYS)
 
 
 def test_fetch_does_not_retry_non_transient(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sleeps: list[float] = []
-    monkeypatch.setattr(scraping.time, "sleep", sleeps.append)
+    sleeps = _capture_sleeps(monkeypatch)
     calls = _patch_urlopen(monkeypatch, lambda n: ValueError("bad parse"))
 
     with pytest.raises(ValueError):

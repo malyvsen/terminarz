@@ -1,6 +1,8 @@
+import logging
 from dataclasses import replace
 from datetime import date, time
 
+import pytest
 from uj_open import (
     Judgment,
     ProgramJudgment,
@@ -230,6 +232,103 @@ def test_collect_uses_fake_judge_and_sweeps_weekly(tmp_path):
     assert seen_days == [date(2026, 12, 8), date(2026, 12, 15), date(2026, 12, 22)]
     assert len(events) == 1
     assert events[0].start.isoformat() == "2026-12-09T16:00:00+01:00"
+
+
+def test_collect_skips_failing_article(tmp_path, caplog):
+    listing = (
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/1">a</a>'
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/2">b</a>'
+    )
+
+    def fake_detail(article_id: str) -> str:
+        if article_id == "1":
+            raise TimeoutError("slow detail page")
+        return SINGLE
+
+    with caplog.at_level(logging.WARNING, logger="uj_open.collect"):
+        events = collect_uj_open(
+            date(2026, 12, 8),
+            date(2026, 12, 8),
+            tmp_path,
+            fetch_listing=lambda day: listing,
+            fetch_detail=fake_detail,
+            judge=lambda raw: Judgment(),
+        )
+
+    assert len(events) == 1
+    assert events[0].source.row == "2"
+    assert any("Skipping UJ article 1" in message for message in caplog.messages)
+
+
+def test_collect_skips_failing_listing_day(tmp_path, caplog):
+    good = (
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/7">g</a>'
+    )
+
+    def fake_listing(day: date) -> str:
+        if day == date(2026, 12, 15):
+            raise TimeoutError("slow listing page")
+        return good
+
+    with caplog.at_level(logging.WARNING, logger="uj_open.collect"):
+        events = collect_uj_open(
+            date(2026, 12, 8),
+            date(2026, 12, 22),
+            tmp_path,
+            fetch_listing=fake_listing,
+            fetch_detail=lambda article_id: SINGLE,
+            judge=lambda raw: Judgment(),
+        )
+
+    assert len(events) == 1
+    assert events[0].source.row == "7"
+    assert any("Skipping UJ listing" in message for message in caplog.messages)
+
+
+def test_collect_skips_malformed_article(tmp_path, caplog):
+    listing = (
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/1">a</a>'
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/2">b</a>'
+    )
+
+    def fake_detail(article_id: str) -> str:
+        if article_id == "1":
+            return "<h2>no usable fields here</h2>"
+        return SINGLE
+
+    with caplog.at_level(logging.WARNING, logger="uj_open.collect"):
+        events = collect_uj_open(
+            date(2026, 12, 8),
+            date(2026, 12, 8),
+            tmp_path,
+            fetch_listing=lambda day: listing,
+            fetch_detail=fake_detail,
+            judge=lambda raw: Judgment(),
+        )
+
+    assert len(events) == 1
+    assert events[0].source.row == "2"
+    assert any("Skipping UJ article 1" in message for message in caplog.messages)
+
+
+def test_collect_judge_errors_still_raise(tmp_path):
+    listing = (
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/1">a</a>'
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/2">b</a>'
+    )
+
+    def _boom(raw) -> Judgment:
+        raise ValueError("judge exploded")
+
+    with pytest.raises(ValueError, match="judge exploded"):
+        collect_uj_open(
+            date(2026, 12, 8),
+            date(2026, 12, 8),
+            tmp_path,
+            fetch_listing=lambda day: listing,
+            fetch_detail=lambda article_id: SINGLE,
+            judge=_boom,
+        )
 
 
 def _cycle_program(raw: RawEvent, page_text: str) -> ProgramJudgment:

@@ -43,7 +43,6 @@ BASE_URL = "https://www.uj.edu.pl"
 _PORTLET = "56_INSTANCE_5De61CKaqzOl"
 _GROUP_ID = "10172"
 
-FETCH_ATTEMPTS = 3
 FETCH_RETRY_DELAYS = (1.0, 2.0)
 
 _TRANSIENT_FETCH_ERRORS = (
@@ -101,25 +100,28 @@ def detail_url(article_id: str) -> str:
 
 
 def _fetch(url: str) -> str:
-    for attempt in range(1, FETCH_ATTEMPTS + 1):
+    retries = iter(FETCH_RETRY_DELAYS)
+    total = len(FETCH_RETRY_DELAYS) + 1
+    attempt = 0
+    while True:
+        attempt += 1
         try:
             request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
                 charset = response.headers.get_content_charset() or "utf-8"
                 return response.read().decode(charset, errors="replace")
         except _TRANSIENT_FETCH_ERRORS as exc:
-            if attempt >= FETCH_ATTEMPTS:
+            delay = next(retries, None)
+            if delay is None:
                 raise
-            delay = FETCH_RETRY_DELAYS[min(attempt - 1, len(FETCH_RETRY_DELAYS) - 1)]
             logger.warning(
                 "Retrying UJ fetch %s (attempt %d/%d failed): %s",
                 url,
                 attempt,
-                FETCH_ATTEMPTS,
+                total,
                 exc,
             )
             time.sleep(delay)
-    raise AssertionError("unreachable")
 
 
 def fetch_listing_html(day: Date) -> str:
