@@ -11,20 +11,30 @@ from .judging import (
     DEFAULT_MODEL,
     JUDGMENT_CACHE_FILENAME,
     Judge,
+    ProgramJudge,
+    ProgramJudgment,
     events_for_judged,
+    events_for_program,
+    is_program_candidate,
     load_cache,
     resolve_judgment,
+    resolve_program_judgment,
     save_cache,
 )
 from .mapping import DEFAULT_MAX_DURATION_HOURS
 from .scraping import (
     DetailFetcher,
     ListingFetcher,
+    ProgramFetcher,
+    RawEvent,
+    clean_page_text,
     detail_url,
     extract_article_ids,
     fetch_detail_html,
     fetch_listing_html,
+    fetch_program_html,
     parse_detail,
+    program_url,
 )
 
 logger = logging.getLogger(__name__)
@@ -42,22 +52,66 @@ def collect_uj_open(
     fetch_listing: ListingFetcher | None = None,
     fetch_detail: DetailFetcher | None = None,
     judge: Judge | None = None,
+    fetch_program: ProgramFetcher | None = None,
+    program_judge: ProgramJudge | None = None,
 ) -> list[Event]:
     do_list = fetch_listing or fetch_listing_html
     do_detail = fetch_detail or fetch_detail_html
+    do_program = fetch_program or fetch_program_html
     cache_path = state_dir / JUDGMENT_CACHE_FILENAME
     cache = load_cache(cache_path)
     events: list[Event] = []
     for article_id in _sweep_ids(start, end, do_list):
         raw = parse_detail(article_id, detail_url(article_id), do_detail(article_id))
         judgment = resolve_judgment(raw, cache, judge, model)
-        events.extend(
-            events_for_judged(raw, judgment, start, end, max_duration_hours, skip_paid)
+        program = _resolve_program(
+            raw,
+            cache,
+            do_program,
+            program_judge,
+            model,
+            skip_program=skip_paid and judgment.admission == "paid",
         )
+        if program is None:
+            events.extend(
+                events_for_judged(
+                    raw, judgment, start, end, max_duration_hours, skip_paid
+                )
+            )
+        else:
+            events.extend(
+                events_for_program(
+                    raw, program, judgment, start, end, max_duration_hours, skip_paid
+                )
+            )
     if cache:
         save_cache(cache_path, cache)
     logger.info("Collected %d UJ Otwarty events", len(events))
     return events
+
+
+def _resolve_program(
+    raw: RawEvent,
+    cache: dict[str, dict],
+    fetch_program: ProgramFetcher,
+    program_judge: ProgramJudge | None,
+    model: str,
+    skip_program: bool,
+) -> ProgramJudgment | None:
+    if skip_program or not is_program_candidate(raw):
+        return None
+    url = program_url(raw)
+    assert url is not None
+    try:
+        page_text = clean_page_text(fetch_program(url))
+        return resolve_program_judgment(raw, page_text, cache, program_judge, model)
+    except Exception as exc:
+        logger.warning(
+            "Falling back to drop behavior for UJ article %s: program page failed: %s",
+            raw.article_id,
+            exc,
+        )
+        return None
 
 
 def _sweep_ids(start: Date, end: Date, fetch_listing: ListingFetcher) -> list[str]:

@@ -3,6 +3,8 @@ from datetime import date, time
 
 from uj_open import (
     Judgment,
+    ProgramJudgment,
+    ProgramMeeting,
     RawEvent,
     collect_uj_open,
     detail_url,
@@ -190,3 +192,147 @@ def test_collect_uses_fake_judge_and_sweeps_weekly(tmp_path):
     assert seen_days == [date(2026, 12, 8), date(2026, 12, 15), date(2026, 12, 22)]
     assert len(events) == 1
     assert events[0].start.isoformat() == "2026-12-09T16:00:00+01:00"
+
+
+CYCLE = """
+<h2 class="page-sub-heading__title">Bli&#380;ej Nauki</h2>
+<div class="event-section">
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Data:</span>
+    <span class="event-section__list-content">06.10.2026 - 15.12.2026</span>
+  </div>
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Czas rozpocz&#281;cia:</span>
+    <span class="event-section__list-content">18.00</span>
+  </div>
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Miejsce:</span>
+    <span class="event-section__list-content">Wydzia&#322; Fizyki</span>
+  </div>
+  <div class="event-section__list-item">
+    <span class="event-section__list-title">Witryna internetowa wydarzenia:</span>
+    <span class="event-section__list-content">https://blizejnauki.fais.uj.edu.pl</span>
+  </div>
+</div>
+<div class="article__content">
+  <p>Cykl wyk&#322;ad&#243;w popularnonaukowych.</p>
+</div>
+</article>
+"""
+
+PROGRAM_PAGE = """
+<html><head><style>.meeting { color: red; }</style></head><body>
+<h1>Bliżej Nauki: program</h1>
+<ul>
+  <li>9 grudnia 2026, godz. 18:00</li>
+  <li>11 grudnia 2026, godz. 18:00</li>
+</ul>
+<p>Ostatnie spotkanie: 18 grudnia 2026.</p>
+</body></html>
+"""
+
+
+def _cycle_program(raw: RawEvent, page_text: str) -> ProgramJudgment:
+    assert "<" not in page_text and "color" not in page_text
+    assert raw.article_id == "42"
+    return ProgramJudgment(
+        meetings=(
+            ProgramMeeting(day=9, month=12, year=2026),
+            ProgramMeeting(day=11, month=12, year=2026),
+            ProgramMeeting(day=18, month=12, year=2026),
+            ProgramMeeting(day=25, month=12, year=2026),
+        ),
+        note="Terminy z listy na stronie programu.",
+    )
+
+
+def _cycle_collect_kwargs(tmp_path, program_judge=None, fetch_program=None):
+    listing = (
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/42">c</a>'
+    )
+    details = {"42": CYCLE}
+    return dict(
+        fetch_listing=lambda day: listing,
+        fetch_detail=lambda article_id: details[article_id],
+        fetch_program=(
+            fetch_program if fetch_program is not None else lambda url: PROGRAM_PAGE
+        ),
+        judge=lambda raw: Judgment(),
+        program_judge=program_judge if program_judge is not None else _cycle_program,
+    )
+
+
+def test_collect_expands_cycle_from_program_page(tmp_path):
+    events = collect_uj_open(
+        date(2026, 12, 8),
+        date(2026, 12, 22),
+        tmp_path,
+        **_cycle_collect_kwargs(tmp_path),
+    )
+    assert [e.start.isoformat() for e in events] == [
+        "2026-12-09T18:00:00+01:00",
+        "2026-12-11T18:00:00+01:00",
+        "2026-12-18T18:00:00+01:00",
+    ]
+    assert all(e.provider == "uj-open" for e in events)
+
+
+def test_collect_program_fetch_failure_falls_back(tmp_path):
+    def _boom(url: str) -> str:
+        raise ConnectionError("program page unreachable")
+
+    events = collect_uj_open(
+        date(2026, 12, 8),
+        date(2026, 12, 22),
+        tmp_path,
+        **_cycle_collect_kwargs(tmp_path, fetch_program=_boom),
+    )
+    assert events == []
+
+
+def test_collect_broken_program_judge_falls_back_but_keeps_sweep(tmp_path):
+    listing = (
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/42">c</a>'
+        '<a href="/kalendarz/-/journal_content/56_INSTANCE_5De61CKaqzOl/10172/1">s</a>'
+    )
+    details = {"42": CYCLE, "1": SINGLE}
+
+    def _boom(raw: RawEvent, page_text: str) -> ProgramJudgment:
+        raise ValueError("LLM returned garbage")
+
+    events = collect_uj_open(
+        date(2026, 12, 8),
+        date(2026, 12, 22),
+        tmp_path,
+        fetch_listing=lambda day: listing,
+        fetch_detail=lambda article_id: details[article_id],
+        fetch_program=lambda url: PROGRAM_PAGE,
+        judge=lambda raw: Judgment(),
+        program_judge=_boom,
+    )
+    assert [e.start.isoformat() for e in events] == ["2026-12-09T16:00:00+01:00"]
+
+
+def test_collect_caches_program_judgments_by_page_hash(tmp_path):
+    pages = [PROGRAM_PAGE]
+    calls = {"count": 0}
+
+    def _judge(raw: RawEvent, page_text: str) -> ProgramJudgment:
+        calls["count"] += 1
+        return ProgramJudgment(
+            meetings=(ProgramMeeting(day=9, month=12, year=2026),),
+        )
+
+    kwargs = _cycle_collect_kwargs(
+        tmp_path, program_judge=_judge, fetch_program=lambda url: pages[0]
+    )
+    first = collect_uj_open(date(2026, 12, 8), date(2026, 12, 9), tmp_path, **kwargs)
+    assert len(first) == 1
+    assert calls["count"] == 1
+    second = collect_uj_open(date(2026, 12, 8), date(2026, 12, 9), tmp_path, **kwargs)
+    assert len(second) == 1
+    assert calls["count"] == 1
+    pages[0] = PROGRAM_PAGE + "<p>Bonus: 10 grudnia 2026.</p>"
+    third = collect_uj_open(date(2026, 12, 8), date(2026, 12, 9), tmp_path, **kwargs)
+    assert len(third) == 1
+    assert calls["count"] == 2

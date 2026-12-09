@@ -2,7 +2,8 @@
 
 Only the standard library is used: the main view covers roughly ten days
 ahead, so collection steps `?day=YYYYMMDD` weekly through the window and
-unions the article IDs before fetching each detail page.
+unions the article IDs before fetching each detail page. Multi-day articles
+linking an external program page have that page cleaned for the LLM reader.
 """
 
 import html as html_module
@@ -20,13 +21,17 @@ __all__ = [
     "BASE_URL",
     "DetailFetcher",
     "ListingFetcher",
+    "ProgramFetcher",
     "RawEvent",
+    "clean_page_text",
     "detail_url",
     "extract_article_ids",
     "fetch_detail_html",
     "fetch_listing_html",
+    "fetch_program_html",
     "listing_url",
     "parse_detail",
+    "program_url",
 ]
 
 BASE_URL = "https://www.uj.edu.pl"
@@ -52,6 +57,7 @@ class RawEvent:
 
 ListingFetcher = Callable[[Date], str]
 DetailFetcher = Callable[[str], str]
+ProgramFetcher = Callable[[str], str]
 
 _HREF_RE = re.compile(r"/kalendarz/-/journal_content/[^\s\"'<>]+")
 _TITLE_RE = re.compile(
@@ -67,6 +73,7 @@ _DATE_RE = re.compile(r"(\d{2})\.(\d{2})\.(\d{4})")
 _BODY_DIV_RE = re.compile(r"<div[^>]*article__content[^>]*>")
 _CLOCK_RE = re.compile(r"(\d{1,2})[.:](\d{2})")
 _TAG_RE = re.compile(r"<[^>]+>")
+_SCRIPT_STYLE_RE = re.compile(r"<(script|style)[^>]*>.*?</\1>", re.DOTALL)
 
 
 def listing_url(day: Date) -> str:
@@ -92,6 +99,18 @@ def fetch_detail_html(article_id: str) -> str:
     return _fetch(detail_url(article_id))
 
 
+def fetch_program_html(url: str) -> str:
+    return _fetch(url)
+
+
+def program_url(raw: RawEvent) -> str | None:
+    """The linked program page when the article website is an http(s) URL."""
+    text = raw.website.strip()
+    if text.casefold().startswith(("http://", "https://")):
+        return text
+    return None
+
+
 def extract_article_ids(html: str) -> set[str]:
     found: set[str] = set()
     for href in _HREF_RE.findall(html):
@@ -105,6 +124,16 @@ def _clean(value: str) -> str:
     text = _TAG_RE.sub("", value)
     text = html_module.unescape(text)
     return re.sub(r"\s+", " ", text).strip()
+
+
+def clean_page_text(html: str) -> str:
+    """Program page HTML as plain text, without scripts or styles."""
+    text = _SCRIPT_STYLE_RE.sub("", html)
+    text = text.replace("</p>", "\n").replace("<br", "\n<br")
+    text = _TAG_RE.sub("", text)
+    text = html_module.unescape(text)
+    lines = [re.sub(r"\s+", " ", line).strip() for line in text.split("\n")]
+    return "\n".join(line for line in lines if line)
 
 
 def _body_text(html: str) -> str:

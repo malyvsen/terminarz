@@ -1,18 +1,27 @@
 import logging
 from dataclasses import replace
-from datetime import date, time
+from datetime import date, time, timedelta
 
 import pytest
 from uj_open import (
+    MAX_PROGRAM_MEETINGS,
+    PAGE_BUDGET_CHARS,
     Judgment,
+    ProgramJudgment,
+    ProgramMeeting,
     RawEvent,
     WeeklyRecurrence,
+    build_program_prompt,
     build_prompt,
     collect_uj_open,
     detail_url,
     events_for_judged,
+    events_for_program,
+    is_program_candidate,
     load_cache,
     parse_judgment,
+    parse_program_judgment,
+    resolve_program_judgment,
 )
 
 
@@ -57,6 +66,236 @@ SILENT = {
 
 START = date(2026, 12, 8)
 END = date(2026, 12, 22)
+
+
+def _cycle(article_id: str = "1") -> RawEvent:
+    return _raw(
+        article_id,
+        date_start=date(2026, 10, 6),
+        date_end=date(2026, 12, 15),
+        start_clock=time(18, 0),
+        website="https://blizejnauki.fais.uj.edu.pl",
+    )
+
+
+GOOD_PROGRAM = {
+    "meetings": [
+        {
+            "day": 6,
+            "month": 10,
+            "year": 2026,
+            "start": "18:00",
+            "end": "20:00",
+            "title": "Wykład inauguracyjny",
+        },
+        {
+            "day": 9,
+            "month": 12,
+            "year": 2026,
+            "start": None,
+            "end": None,
+            "title": None,
+        },
+    ],
+    "note": "Lista terminów na stronie programu.",
+}
+
+
+def test_parse_program_judgment_round_trip():
+    program = parse_program_judgment(GOOD_PROGRAM)
+    assert program.note == "Lista terminów na stronie programu."
+    (first, second) = program.meetings
+    assert (first.day, first.month, first.year) == (6, 10, 2026)
+    assert (first.start, first.end) == ("18:00", "20:00")
+    assert first.title == "Wykład inauguracyjny"
+    assert (second.start, second.end, second.title) == (None, None, None)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        {},
+        {"meetings": None},
+        {"meetings": [{"month": 10, "year": 2026}]},
+        {"meetings": [{"day": True, "month": 10, "year": 2026}]},
+        {"meetings": [{"day": 30, "month": 2, "year": 2026}]},
+        {"meetings": [{"day": 9, "month": 12, "year": 2026, "start": "9:00"}]},
+        {"meetings": [{"day": 9, "month": 12, "year": 2026, "start": "25:00"}]},
+        {"meetings": [{"day": 9, "month": 12, "year": 2026, "start": 1800}]},
+        {
+            "meetings": [
+                {
+                    "day": 9,
+                    "month": 12,
+                    "year": 2026,
+                    "start": "18:00",
+                    "end": "17:00",
+                }
+            ]
+        },
+        {"meetings": [{"day": 9, "month": 12, "year": 2026, "title": "  "}]},
+        {"meetings": ["2026-12-09"]},
+        {"meetings": [], "note": 123},
+    ],
+)
+def test_bad_program_judgments_fail_loud(data):
+    with pytest.raises(ValueError):
+        parse_program_judgment(data)
+
+
+def test_program_prompt_carries_page_and_range():
+    prompt = build_program_prompt(_cycle(), "6 października 2026, godz. 18:00")
+    assert "06.10.2026 - 15.12.2026" in prompt
+    assert "6 października 2026" in prompt
+    assert '"day"' in prompt
+
+
+def test_is_program_candidate_needs_span_start_and_url():
+    assert is_program_candidate(_cycle())
+    assert not is_program_candidate(_raw(start_clock=time(18, 0)))
+    assert not is_program_candidate(
+        _raw(
+            date_start=date(2026, 10, 6),
+            date_end=date(2026, 12, 15),
+            start_clock=time(18, 0),
+        )
+    )
+    assert not is_program_candidate(
+        _raw(
+            date_start=date(2026, 10, 6),
+            date_end=date(2026, 12, 15),
+            website="https://blizejnauki.fais.uj.edu.pl",
+        )
+    )
+    assert not is_program_candidate(
+        _raw(
+            date_start=date(2026, 10, 6),
+            date_end=date(2026, 12, 15),
+            start_clock=time(18, 0),
+            website="Sala 101",
+        )
+    )
+
+
+def test_program_meetings_expand_in_window():
+    program = ProgramJudgment(
+        meetings=(
+            ProgramMeeting(day=9, month=12, year=2026),
+            ProgramMeeting(
+                day=11,
+                month=12,
+                year=2026,
+                start="17:00",
+                end="19:00",
+                title="Spotkanie gościnne",
+            ),
+            ProgramMeeting(day=25, month=12, year=2026),
+        ),
+        note="Terminy ze strony programu.",
+    )
+    events = events_for_program(
+        _cycle(), program, parse_judgment(SILENT), START, END, skip_paid=False
+    )
+    assert [e.start.isoformat() for e in events] == [
+        "2026-12-09T18:00:00+01:00",
+        "2026-12-11T17:00:00+01:00",
+    ]
+    assert [e.end.isoformat() for e in events] == [
+        "2026-12-09T20:00:00+01:00",
+        "2026-12-11T19:00:00+01:00",
+    ]
+    assert events[0].title == "Tytuł wydarzenia"
+    assert events[1].title == "Spotkanie gościnne"
+
+
+def test_program_out_of_range_kept_with_loud_log(caplog):
+    program = ProgramJudgment(
+        meetings=(ProgramMeeting(day=18, month=12, year=2026),),
+    )
+    with caplog.at_level(logging.WARNING):
+        (event,) = events_for_program(
+            _cycle(), program, parse_judgment(SILENT), START, END
+        )
+    assert event.start.isoformat() == "2026-12-18T18:00:00+01:00"
+    assert any("outside article range" in message for message in caplog.messages)
+
+
+def test_program_cap_drops_loudly(caplog):
+    first = date(2026, 12, 1)
+    meetings = tuple(
+        ProgramMeeting(
+            day=(first + timedelta(days=index)).day,
+            month=(first + timedelta(days=index)).month,
+            year=(first + timedelta(days=index)).year,
+        )
+        for index in range(MAX_PROGRAM_MEETINGS + 1)
+    )
+    with caplog.at_level(logging.WARNING):
+        assert (
+            events_for_program(
+                _cycle(),
+                ProgramJudgment(meetings=meetings),
+                parse_judgment(SILENT),
+                START,
+                END,
+            )
+            == []
+        )
+    assert any("over cap" in message for message in caplog.messages)
+
+
+def test_program_bad_meeting_time_drops_loudly(caplog):
+    program = ProgramJudgment(
+        meetings=(ProgramMeeting(day=9, month=12, year=2026, end="15:00"),),
+    )
+    with caplog.at_level(logging.WARNING):
+        assert (
+            events_for_program(_cycle(), program, parse_judgment(SILENT), START, END)
+            == []
+        )
+    assert any("Dropping program meeting" in message for message in caplog.messages)
+
+
+def test_program_overlong_occurrence_dropped():
+    program = ProgramJudgment(
+        meetings=(
+            ProgramMeeting(day=9, month=12, year=2026, start="16:00", end="20:00"),
+        ),
+    )
+    assert (
+        events_for_program(_cycle(), program, parse_judgment(SILENT), START, END) == []
+    )
+
+
+def test_program_paid_skipped():
+    program = ProgramJudgment(
+        meetings=(ProgramMeeting(day=9, month=12, year=2026),),
+    )
+    assert events_for_program(_cycle(), program, parse_judgment(PAID), START, END) == []
+    (event,) = events_for_program(
+        _cycle(), program, parse_judgment(PAID), START, END, skip_paid=False
+    )
+    assert "Opłata konferencyjna wynosi 450 zł." in event.description
+
+
+def test_program_note_lands_in_logs(caplog):
+    program = ProgramJudgment(
+        meetings=(ProgramMeeting(day=9, month=12, year=2026),),
+        note="Terminy z listy na dole strony.",
+    )
+    with caplog.at_level(logging.INFO):
+        events_for_program(_cycle(), program, parse_judgment(SILENT), START, END)
+    assert any("Terminy z listy" in message for message in caplog.messages)
+
+
+def test_program_budget_overflow_fails_fast():
+    def _boom(raw: RawEvent, page_text: str) -> ProgramJudgment:
+        raise AssertionError("over-budget page must not reach the judge")
+
+    with pytest.raises(ValueError, match=r"exceeds budget"):
+        resolve_program_judgment(
+            _cycle(), "x" * (PAGE_BUDGET_CHARS + 1), {}, program_judge=_boom
+        )
 
 
 def test_paid_judgment_with_quote():

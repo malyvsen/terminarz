@@ -5,6 +5,7 @@ converted to `Event`s at the edge. Code types (dates, datetimes) are
 derived from the LLM's Polish weekday names and `HH:MM` strings.
 """
 
+import hashlib
 import json
 import logging
 import re
@@ -19,28 +20,41 @@ from ollama import DEFAULT_HOST, complete_json, ensure_server
 from schedule_types import Event
 
 from .mapping import DEFAULT_MAX_DURATION_HOURS, event_from_raw
-from .scraping import RawEvent
+from .scraping import RawEvent, program_url
 
 logger = logging.getLogger(__name__)
 
 __all__ = [
     "DEFAULT_MODEL",
     "JUDGMENT_CACHE_FILENAME",
+    "MAX_PROGRAM_MEETINGS",
+    "PAGE_BUDGET_CHARS",
     "Judge",
     "Judgment",
+    "ProgramJudge",
+    "ProgramJudgment",
+    "ProgramMeeting",
     "WeeklyRecurrence",
+    "build_program_prompt",
     "build_prompt",
     "events_for_judged",
+    "events_for_program",
+    "is_program_candidate",
+    "judge_program_with_llm",
     "judge_with_llm",
     "load_cache",
     "parse_judgment",
+    "parse_program_judgment",
     "resolve_judgment",
+    "resolve_program_judgment",
     "save_cache",
 ]
 
 DEFAULT_MODEL = "qwen3.8:27b"
 JUDGMENT_CACHE_FILENAME = "uj-open-judgments.json"
 PROMPT_BUDGET_CHARS = 6000
+PAGE_BUDGET_CHARS = 12000
+MAX_PROGRAM_MEETINGS = 100
 
 _WEEKDAYS = {
     "poniedziałek": 0,
@@ -71,7 +85,24 @@ class Judgment:
     recurrence: WeeklyRecurrence | None = None
 
 
+@dataclass(frozen=True)
+class ProgramMeeting:
+    day: int
+    month: int
+    year: int
+    start: str | None = None
+    end: str | None = None
+    title: str | None = None
+
+
+@dataclass(frozen=True)
+class ProgramJudgment:
+    meetings: tuple[ProgramMeeting, ...] = ()
+    note: str | None = None
+
+
 Judge = Callable[[RawEvent], Judgment]
+ProgramJudge = Callable[[RawEvent, str], ProgramJudgment]
 
 
 def _parse_clock(text: str, where: str) -> Time:
@@ -117,6 +148,70 @@ def parse_judgment(data: dict) -> Judgment:
         recurring=recurring,
         recurrence=weekly,
     )
+
+
+def parse_program_judgment(data: dict) -> ProgramJudgment:
+    raw_meetings = data.get("meetings")
+    if not isinstance(raw_meetings, list):
+        raise ValueError(f"Bad program meetings {raw_meetings!r}")
+    meetings = tuple(
+        _parse_program_meeting(item, index) for index, item in enumerate(raw_meetings)
+    )
+    note = data.get("note")
+    if note is not None and (not isinstance(note, str) or not note.strip()):
+        raise ValueError(f"Bad program note {note!r}")
+    return ProgramJudgment(
+        meetings=meetings,
+        note=note.strip() if isinstance(note, str) else None,
+    )
+
+
+def _parse_program_meeting(item: object, index: int) -> ProgramMeeting:
+    where = f"program meeting {index}"
+    if not isinstance(item, dict):
+        raise ValueError(f"Bad {where}: {item!r} is not a mapping")
+    day = _parse_program_int(item.get("day"), "day", where)
+    month = _parse_program_int(item.get("month"), "month", where)
+    year = _parse_program_int(item.get("year"), "year", where)
+    try:
+        Date(year, month, day)
+    except ValueError:
+        raise ValueError(f"Bad {where} date {day:02d}.{month:02d}.{year}") from None
+    start = item.get("start")
+    start_clock = _parse_program_clock(start, where) if start is not None else None
+    end = item.get("end")
+    end_clock = _parse_program_clock(end, where) if end is not None else None
+    if start_clock is not None and end_clock is not None and end_clock <= start_clock:
+        raise ValueError(f"Bad {where}: end {end!r} not after start {start!r}")
+    title = item.get("title")
+    if title is not None and (not isinstance(title, str) or not title.strip()):
+        raise ValueError(f"Bad {where} title {title!r}")
+    return ProgramMeeting(
+        day=day,
+        month=month,
+        year=year,
+        start=start.strip() if isinstance(start, str) else None,
+        end=end.strip() if isinstance(end, str) else None,
+        title=title.strip() if isinstance(title, str) else None,
+    )
+
+
+def _parse_program_int(value: object, key: str, where: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Bad {where} {key} {value!r}")
+    return value
+
+
+def _parse_program_clock(value: object, where: str) -> Time:
+    if not isinstance(value, str):
+        raise ValueError(f"Bad {where} clock {value!r}")
+    match = _CLOCK_RE.fullmatch(value.strip())
+    if match is None:
+        raise ValueError(f"Bad {where} clock {value!r}")
+    try:
+        return Time(int(match.group(1)), int(match.group(2)))
+    except ValueError:
+        raise ValueError(f"Bad {where} clock {value!r}") from None
 
 
 def build_prompt(raw: RawEvent) -> str:
@@ -170,6 +265,33 @@ def _format_day(raw: RawEvent) -> str:
     return f"{start} - {raw.date_end.strftime('%d.%m.%Y')}"
 
 
+def build_program_prompt(raw: RawEvent, page_text: str) -> str:
+    return (
+        "Przeczytaj stronę programu cyklu wydarzeń Uniwersytetu Jagiellońskiego "
+        "i wypisz terminy poszczególnych spotkań.\n"
+        f"Tytuł ogłoszenia: {raw.title}\n"
+        f"Zakres dat ogłoszenia: {_format_day(raw)}\n"
+        "Strona programu:\n"
+        f"{page_text}\n"
+        "Zwróć wyłącznie JSON:\n"
+        "{\n"
+        '  "meetings": [{"day": 6, "month": 10, "year": 2026, '
+        '"start": "HH:MM" | null, "end": "HH:MM" | null, '
+        '"title": string | null}],\n'
+        '  "note": string | null\n'
+        "}\n"
+        "Zasady:\n"
+        "- meetings to jawne terminy pojedynczych spotkań wymienione na stronie; "
+        "daty podaj liczbami (day, month, year).\n"
+        "- Wypisz wszystkie terminy ze strony, także spoza zakresu dat ogłoszenia.\n"
+        "- start/end w formacie HH:MM tylko gdy strona podaje godzinę tego "
+        "spotkania; inaczej null.\n"
+        "- title tylko gdy strona podaje odrębny tytuł spotkania; inaczej null.\n"
+        "- note to jedna linijka: skąd pochodzą daty (np. nagłówek sekcji), "
+        "albo null."
+    )
+
+
 def judge_with_llm(
     raw: RawEvent, model: str = DEFAULT_MODEL, host: str = DEFAULT_HOST
 ) -> Judgment:
@@ -179,6 +301,18 @@ def judge_with_llm(
     except ValueError as exc:
         raise ValueError(
             f"Unparseable judgment for UJ article {raw.article_id}: {exc}"
+        ) from exc
+
+
+def judge_program_with_llm(
+    raw: RawEvent, page_text: str, model: str = DEFAULT_MODEL, host: str = DEFAULT_HOST
+) -> ProgramJudgment:
+    data = complete_json(model, build_program_prompt(raw, page_text), host=host)
+    try:
+        return parse_program_judgment(data)
+    except ValueError as exc:
+        raise ValueError(
+            f"Unparseable program judgment for UJ article {raw.article_id}: {exc}"
         ) from exc
 
 
@@ -234,6 +368,49 @@ def resolve_judgment(
     return judgment
 
 
+def resolve_program_judgment(
+    raw: RawEvent,
+    page_text: str,
+    cache: dict[str, dict],
+    program_judge: ProgramJudge | None = None,
+    model: str = DEFAULT_MODEL,
+) -> ProgramJudgment:
+    if len(page_text) > PAGE_BUDGET_CHARS:
+        raise ValueError(
+            f"Program page for UJ article {raw.article_id} exceeds budget "
+            f"({len(page_text)} > {PAGE_BUDGET_CHARS} chars)"
+        )
+    key = _program_cache_key(raw.article_id, page_text)
+    cached = cache.get(key)
+    if cached is not None:
+        return parse_program_judgment(cached)
+    if program_judge is not None:
+        program = program_judge(raw, page_text)
+    else:
+        with ensure_server():
+            program = judge_program_with_llm(raw, page_text, model)
+    cache[key] = {
+        "meetings": [
+            {
+                "day": meeting.day,
+                "month": meeting.month,
+                "year": meeting.year,
+                "start": meeting.start,
+                "end": meeting.end,
+                "title": meeting.title,
+            }
+            for meeting in program.meetings
+        ],
+        "note": program.note,
+    }
+    return program
+
+
+def _program_cache_key(article_id: str, page_text: str) -> str:
+    digest = hashlib.sha256(page_text.encode("utf-8")).hexdigest()[:16]
+    return f"{article_id}:program:{digest}"
+
+
 def events_for_judged(
     raw: RawEvent,
     judgment: Judgment,
@@ -255,6 +432,104 @@ def events_for_judged(
         )
     event = event_from_raw(raw, max_duration_hours)
     return [_enriched(event, judgment)] if event is not None else []
+
+
+def is_program_candidate(raw: RawEvent) -> bool:
+    """Multi-day articles with a start time and a linked http(s) program page."""
+    return (
+        raw.date_start != raw.date_end
+        and raw.start_clock is not None
+        and program_url(raw) is not None
+    )
+
+
+def events_for_program(
+    raw: RawEvent,
+    program: ProgramJudgment,
+    judgment: Judgment,
+    window_start: Date,
+    window_end: Date,
+    max_duration_hours: float = DEFAULT_MAX_DURATION_HOURS,
+    skip_paid: bool = True,
+) -> list[Event]:
+    if skip_paid and judgment.admission == "paid":
+        logger.info("Skipping paid UJ article %s", raw.article_id)
+        return []
+    if program.note:
+        logger.info("Program note for UJ article %s: %s", raw.article_id, program.note)
+    if len(program.meetings) > MAX_PROGRAM_MEETINGS:
+        logger.warning(
+            "Dropping program for UJ article %s: %d meetings over cap %d",
+            raw.article_id,
+            len(program.meetings),
+            MAX_PROGRAM_MEETINGS,
+        )
+        return []
+    return _expand_program(
+        raw, program, judgment, window_start, window_end, max_duration_hours
+    )
+
+
+def _expand_program(
+    raw: RawEvent,
+    program: ProgramJudgment,
+    judgment: Judgment,
+    window_start: Date,
+    window_end: Date,
+    max_duration_hours: float,
+) -> list[Event]:
+    events: list[Event] = []
+    for meeting in program.meetings:
+        day = Date(meeting.year, meeting.month, meeting.day)
+        if day < raw.date_start or day > raw.date_end:
+            logger.warning(
+                "Program meeting %s outside article range %s - %s for UJ article %s",
+                day.isoformat(),
+                raw.date_start.isoformat(),
+                raw.date_end.isoformat(),
+                raw.article_id,
+            )
+        if day < window_start or day > window_end:
+            continue
+        start_clock = (
+            _parse_program_clock(meeting.start, "program meeting")
+            if meeting.start is not None
+            else raw.start_clock
+        )
+        assert start_clock is not None
+        end_clock = (
+            _parse_program_clock(meeting.end, "program meeting")
+            if meeting.end is not None
+            else None
+        )
+        try:
+            single = event_from_raw(
+                replace(
+                    raw,
+                    date_start=day,
+                    date_end=day,
+                    start_clock=start_clock,
+                    end_clock=end_clock,
+                    title=meeting.title or raw.title,
+                ),
+                max_duration_hours,
+            )
+        except ValueError as exc:
+            logger.warning(
+                "Dropping program meeting %s for UJ article %s: %s",
+                day.isoformat(),
+                raw.article_id,
+                exc,
+            )
+            continue
+        if single is not None:
+            events.append(_enriched(single, judgment))
+    logger.info(
+        "Expanded program UJ article %s into %d occurrences",
+        raw.article_id,
+        len(events),
+    )
+    return events
 
 
 def _enriched(event: Event, judgment: Judgment) -> Event:
