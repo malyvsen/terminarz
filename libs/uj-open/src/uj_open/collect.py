@@ -67,7 +67,12 @@ def collect_uj_open(
     cache = load_cache(cache_path)
     events: list[Event] = []
     for article_id in _sweep_ids(start, end, do_list):
-        raw = parse_detail(article_id, detail_url(article_id), do_detail(article_id))
+        try:
+            html = do_detail(article_id)
+            raw = parse_detail(article_id, detail_url(article_id), html)
+        except Exception as exc:
+            logger.warning("Skipping UJ article %s: %s", article_id, exc)
+            continue
         judgment = resolve_judgment(raw, cache, judge, model)
         program = _resolve_program(
             raw,
@@ -125,6 +130,9 @@ def _sweep_ids(start: Date, end: Date, fetch_listing: ListingFetcher) -> list[st
     found: set[str] = set()
     day = start
     while day <= end:
-        found |= extract_article_ids(fetch_listing(day))
+        try:
+            found |= extract_article_ids(fetch_listing(day))
+        except Exception as exc:
+            logger.warning("Skipping UJ listing for %s: %s", day, exc)
         day += timedelta(days=7)
     return sorted(found)
