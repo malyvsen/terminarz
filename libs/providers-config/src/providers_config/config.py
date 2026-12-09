@@ -31,7 +31,24 @@ _WEEKDAYS = {
     "sun": 6,
 }
 
+_KNOWN_PROVIDERS = ("uafm", "cmuj", "uj-open")
 _MATCH_KEYS = {"subject", "title", "kind", "date", "from", "to", "weekday", "start"}
+_UAFM_FIELDS = (
+    "username",
+    "password",
+    "totp_secret",
+    "calendar",
+    "otp_device",
+    "overrides",
+)
+_CMUJ_FIELDS = ("subgroup", "year", "calendar", "overrides")
+_UJ_OPEN_FIELDS = (
+    "calendar",
+    "max_duration_hours",
+    "skip_paid",
+    "model",
+    "overrides",
+)
 _EVENT_FIELDS = {
     "date",
     "start",
@@ -330,6 +347,18 @@ def _parse_overrides(
     return tuple(rules)
 
 
+def _check_section_keys(
+    section: dict, provider: str, valid: tuple[str, ...], path: Path
+) -> None:
+    unknown = set(section) - set(valid)
+    if unknown:
+        bad = sorted(unknown)[0]
+        raise ValueError(
+            f"Invalid {provider} section in {path}: unknown key {bad!r} "
+            f"(valid: {', '.join(valid)})"
+        )
+
+
 def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig:
     path = Path(state_dir) / PROVIDERS_FILENAME
     if not path.exists():
@@ -337,12 +366,21 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
         raise ValueError(f"Invalid providers file {path}: top level must be a mapping")
+    unknown_top = set(raw) - set(_KNOWN_PROVIDERS)
+    if unknown_top:
+        bad = sorted(unknown_top)[0]
+        hint = " (did you mean 'uj-open'?)" if bad == "uj_open" else ""
+        raise ValueError(
+            f"Invalid providers file {path}: unknown provider {bad!r}{hint} "
+            f"(valid: {', '.join(_KNOWN_PROVIDERS)})"
+        )
     uafm = None
     cmuj = None
     if "uafm" in raw and raw["uafm"] is not None:
         section = raw["uafm"]
         if not isinstance(section, dict):
             raise ValueError("Invalid uafm section: must be a mapping")
+        _check_section_keys(section, "uafm", _UAFM_FIELDS, path)
         uafm = UafmConfig(
             username=_required_text(section, "username", path),
             password=_required_text(section, "password", path),
@@ -355,6 +393,7 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
         section = raw["cmuj"]
         if not isinstance(section, dict):
             raise ValueError("Invalid cmuj section: must be a mapping")
+        _check_section_keys(section, "cmuj", _CMUJ_FIELDS, path)
         subgroup = str(section.get("subgroup") or "").strip()
         if not subgroup:
             raise ValueError("Invalid cmuj section: subgroup is required")
@@ -369,6 +408,7 @@ def load_providers(state_dir: Path | str = DEFAULT_STATE_DIR) -> ProvidersConfig
         section = raw["uj-open"]
         if not isinstance(section, dict):
             raise ValueError("Invalid uj-open section: must be a mapping")
+        _check_section_keys(section, "uj-open", _UJ_OPEN_FIELDS, path)
         uj_open = UjOpenConfig(
             calendar=str(section.get("calendar") or "UJ Otwarty"),
             max_duration_hours=_uj_open_duration(section, path),
